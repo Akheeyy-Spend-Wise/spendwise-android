@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.akheeyy.spendwise.data.*
 import com.akheeyy.spendwise.domain.CategoryDefaults
 import com.akheeyy.spendwise.domain.DailyLimit
@@ -43,16 +42,25 @@ import java.time.YearMonth
 
 // ---------------- Shared bits ----------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.padding(22.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                content = content
-            )
-        }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 6.dp)
+                .padding(bottom = 22.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content
+        )
     }
 }
 
@@ -523,7 +531,7 @@ fun DashboardScreen(
         if (recent.isEmpty()) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.alpha(0.35f)) { LogoImage(56) }
-                Text("No transactions yet. Tap + to add your first expense.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text("No transactions yet. Tap Add Expense above to add your first expense.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -554,7 +562,8 @@ fun TransactionsScreen(
     dateFormatKey: String,
     firstDayOfWeek: Int,
     onEdit: (Txn) -> Unit,
-    onDelete: (Txn) -> Unit
+    onDelete: (Txn) -> Unit,
+    onQuickAdd: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf(TxnTypeFilter.ALL) }
@@ -608,7 +617,19 @@ fun TransactionsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Text("Transactions", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Transactions", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Button(
+                    onClick = onQuickAdd,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = query, onValueChange = { query = it },
@@ -665,7 +686,7 @@ fun TransactionsScreen(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.alpha(0.35f)) { LogoImage(64) }
                     Text(
-                        if (txns.isEmpty()) "No transactions yet.\nTap + to add your first expense or income."
+                        if (txns.isEmpty()) "No transactions yet.\nTap Add above to add your first expense or income."
                         else "No transactions found.\nTry a different search or filter.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center
                     )

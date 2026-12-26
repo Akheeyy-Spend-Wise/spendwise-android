@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -113,6 +112,7 @@ private enum class Tab(val label: String) {
 
 // ---------------- App shell ----------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpendWiseApp(db: AppDatabase) {
     val context = LocalContext.current
@@ -431,19 +431,9 @@ private fun SpendWiseApp(db: AppDatabase) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showQuickAdd = true },
-                containerColor = Brand,
-                contentColor = Color.White,
-                shape = CircleShape
-            ) { Icon(Icons.Filled.Add, contentDescription = "Add expense or income") }
-        },
-        floatingActionButtonPosition = FabPosition.Center,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                Tab.values().forEachIndexed { idx, t ->
-                    if (idx == 2) Spacer(Modifier.weight(1f))
+                Tab.values().forEach { t ->
                     val icon = when (t) {
                         Tab.HOME -> Icons.Filled.Home
                         Tab.TRANSACTIONS -> Icons.Filled.List
@@ -495,7 +485,8 @@ private fun SpendWiseApp(db: AppDatabase) {
                     accountsById = accountsById, categoriesById = categoriesById, billsById = billsById,
                     dateFormatKey = s.dateFormat, firstDayOfWeek = s.firstDayOfWeek,
                     onEdit = { openEdit(it) },
-                    onDelete = { deleteTxn = it }
+                    onDelete = { deleteTxn = it },
+                    onQuickAdd = { showQuickAdd = true }
                 )
                 Tab.BUDGET -> BudgetScreen(
                     budgets = budgets, txns = txns, categories = expenseCategories,
@@ -831,35 +822,57 @@ private fun SpendWiseApp(db: AppDatabase) {
         )
     }
 
-    // ---------- Quick add (center + button) ----------
+    // ---------- Quick add (Transactions header "Add" button) ----------
 
     if (showQuickAdd) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showQuickAdd = false },
-            title = { Text("Add") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { showQuickAdd = false; expenseEdit = null; expenseOpen = true },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand)
-                    ) { Text("Add expense", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(
-                        onClick = { showQuickAdd = false; incomeOpen = true },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(18.dp)
-                    ) { Text("Add income", color = Brand, fontWeight = FontWeight.Bold) }
-                    OutlinedButton(
-                        onClick = { showQuickAdd = false; transferEdit = null; transferFrom = null; transferOpen = true },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(18.dp)
-                    ) { Text("Move money", color = Brand, fontWeight = FontWeight.Bold) }
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 6.dp)
+                    .padding(bottom = 22.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("What do you want to add?", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                Button(
+                    onClick = { showQuickAdd = false; expenseEdit = null; expenseOpen = true },
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add expense", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-            },
-            confirmButton = { },
-            dismissButton = { TextButton(onClick = { showQuickAdd = false }) { Text("Cancel") } }
-        )
+                OutlinedButton(
+                    onClick = { showQuickAdd = false; incomeOpen = true },
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Brand, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add income", color = Brand, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                OutlinedButton(
+                    onClick = { showQuickAdd = false; transferEdit = null; transferFrom = null; transferOpen = true },
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Brand, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Move money", color = Brand, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                TextButton(onClick = { showQuickAdd = false }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Cancel")
+                }
+            }
+        }
     }
 
     // ---------- Backup restore confirmation ----------

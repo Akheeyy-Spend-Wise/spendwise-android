@@ -27,7 +27,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.akheeyy.spendwise.R
 import com.akheeyy.spendwise.data.*
 import com.akheeyy.spendwise.domain.CategoryDefaults
@@ -125,16 +124,25 @@ fun CategoryBadge(cat: Category, size: Int = 48, solid: Boolean = false) {
 
 // ---------------- Shared dialog scaffolding ----------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SimpleDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.padding(22.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                content = content
-            )
-        }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 6.dp)
+                .padding(bottom = 22.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content
+        )
     }
 }
 
