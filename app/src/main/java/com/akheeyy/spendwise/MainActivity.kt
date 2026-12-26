@@ -48,7 +48,10 @@ class MainActivity : ComponentActivity() {
             val db = remember { AppDatabase.get(this@MainActivity) }
             val themeSettings by db.settingsDao().observe().collectAsState(initial = null)
             val systemDark = isSystemInDarkTheme()
-            val dark = when (themeSettings?.themeMode) {
+            // Synchronous mirror so the very first frame already uses the saved theme (no flip).
+            val initialThemeMode = getSharedPreferences("theme_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("theme_mode", "SYSTEM") ?: "SYSTEM"
+            val dark = when (themeSettings?.themeMode ?: initialThemeMode) {
                 "DARK" -> true
                 "LIGHT" -> false
                 else -> systemDark
@@ -176,6 +179,14 @@ private fun SpendWiseApp(db: AppDatabase) {
 
     // ---------- GitHub in-app updates ----------
     val updatePrefs = remember { context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE) }
+    val themePrefs = remember { context.getSharedPreferences("theme_prefs", android.content.Context.MODE_PRIVATE) }
+    LaunchedEffect(settings?.themeMode) {
+        settings?.themeMode?.let { mode ->
+            if (themePrefs.getString("theme_mode", "") != mode) {
+                themePrefs.edit().putString("theme_mode", mode).apply()
+            }
+        }
+    }
     var updateAvailable by remember { mutableStateOf<UpdateManager.RemoteRelease?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
@@ -901,9 +912,9 @@ private fun SpendWiseApp(db: AppDatabase) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Spend Wise ${remote.versionName.removePrefix("v")}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     if (remote.notes.isNotBlank()) {
-                        Text(remote.notes.take(800), color = Muted, fontSize = 14.sp)
+                        Text(remote.notes.take(800), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
-                    Text("Downloaded from GitHub and verified before installing.", color = Muted, fontSize = 13.sp)
+                    Text("Downloaded from GitHub and verified before installing.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
             },
             confirmButton = {
@@ -923,9 +934,9 @@ private fun SpendWiseApp(db: AppDatabase) {
                     if (p != null) LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth(), color = Brand)
                     else LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
                     if (downloadSizeText.isNotBlank()) {
-                        Text(downloadSizeText, color = Muted, fontSize = 14.sp)
+                        Text(downloadSizeText, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
-                    Text("Please keep the app open while the update downloads. GitHub servers can be slow sometimes — the file is only about 2 MB.", color = Muted, fontSize = 14.sp)
+                    Text("Please keep the app open while the update downloads. GitHub servers can be slow sometimes — the file is only about 2 MB.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 }
             },
             confirmButton = { },
@@ -1004,19 +1015,19 @@ private fun SetupSimple(onFinish: (List<Pair<AccountSubmit, Long>>) -> Unit) {
         Text("Spend Wise", fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Text(
             "Your bank, savings and cash\nin one simple place.",
-            color = Muted, fontSize = 16.sp, lineHeight = 22.sp
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, lineHeight = 22.sp
         )
 
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, CardBorder),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Your money places", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Add the money you have now. You can change everything later.", color = Muted, fontSize = 14.sp)
+                Text("Add the money you have now. You can change everything later.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
 
                 rows.forEachIndexed { idx, row ->
                     Row(verticalAlignment = Alignment.Top) {
@@ -1028,7 +1039,7 @@ private fun SetupSimple(onFinish: (List<Pair<AccountSubmit, Long>>) -> Unit) {
                         }
                         if (rows.size > 1) {
                             IconButton(onClick = { rows.removeAt(idx) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = Muted)
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -1038,7 +1049,7 @@ private fun SetupSimple(onFinish: (List<Pair<AccountSubmit, Long>>) -> Unit) {
                     Icon(Icons.Filled.Add, contentDescription = null, tint = Brand, modifier = Modifier.size(18.dp))
                     Text(" Add another account", color = Brand, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
-                if (error.isNotEmpty()) Text(error, color = ExpenseRed)
+                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         }
 
@@ -1060,7 +1071,7 @@ private fun SetupSimple(onFinish: (List<Pair<AccountSubmit, Long>>) -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = Brand)
         ) { Text("Start", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
 
-        Text("No login. Your money stays on this phone.", color = Muted, fontSize = 13.sp)
+        Text("No login. Your money stays on this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         Spacer(Modifier.height(10.dp))
     }
 }
