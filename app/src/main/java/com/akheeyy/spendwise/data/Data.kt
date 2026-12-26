@@ -2,6 +2,9 @@ package com.akheeyy.spendwise.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.akheeyy.spendwise.domain.CategoryDefaults
 import com.akheeyy.spendwise.domain.DailyLimit
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -31,7 +34,12 @@ data class Account(
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val kind: String = CategoryKind.EXPENSE.name
+    val kind: String = CategoryKind.EXPENSE.name,
+    /** ARGB color; 0 = unset (UI falls back to grey). */
+    val colorHex: Long = 0,
+    val iconKey: String = "dots",
+    val isArchived: Boolean = false,
+    val sortOrder: Int = 0
 )
 
 @Entity(tableName = "transactions")
@@ -78,7 +86,8 @@ data class Settings(
     val savingsTargetPaise: Long = 0,
     val lastSalaryPaise: Long = 0,
     val lastConfirmedPaydayEpochDay: Long = -1,
-    val lastExpenseAccountId: Long = 0
+    val lastExpenseAccountId: Long = 0,
+    val lastExpenseCategoryId: Long = 0
 )
 
 @Entity(tableName = "limit_snapshots", primaryKeys = ["dateEpochDay"])
@@ -116,6 +125,7 @@ interface CategoryDao {
 
     @Query("SELECT COUNT(*) FROM categories") suspend fun count(): Int
     @Insert suspend fun insert(c: Category): Long
+    @Update suspend fun update(c: Category)
     @Delete suspend fun delete(c: Category)
 }
 
@@ -162,9 +172,20 @@ interface SnapshotDao {
 
 // ---------------- Database ----------------
 
+/** v1 -> v2: category color/icon/archive/order + last-used category. Additive only, no data loss. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE categories ADD COLUMN colorHex INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE categories ADD COLUMN iconKey TEXT NOT NULL DEFAULT 'dots'")
+        db.execSQL("ALTER TABLE categories ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE categories ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE settings ADD COLUMN lastExpenseCategoryId INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 @Database(
     entities = [Account::class, Category::class, Txn::class, Bill::class, Settings::class, LimitSnapshot::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -179,7 +200,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var INSTANCE: AppDatabase? = null
         fun get(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "spendwise.db")
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_1_2)
                 .build().also { INSTANCE = it }
         }
     }
@@ -205,6 +226,19 @@ class Repository(private val db: AppDatabase) {
             expense.forEach { db.categoryDao().insert(Category(name = it, kind = CategoryKind.EXPENSE.name)) }
             listOf("Salary", "Other income").forEach {
                 db.categoryDao().insert(Category(name = it, kind = CategoryKind.INCOME.name))
+            }
+        }
+        // Insert any missing default expense categories; backfill color/icon on known names.
+        val existingExpense = db.categoryDao().getAll().filter { it.kind == CategoryKind.EXPENSE.name }
+        CategoryDefaults.LIST.forEachIndexed { idx, def ->
+            val match = existingExpense.firstOrNull { it.name == def.name }
+            if (match == null) {
+                db.categoryDao().insert(
+                    Category(name = def.name, kind = CategoryKind.EXPENSE.name,
+                        colorHex = def.colorHex, iconKey = def.iconKey, sortOrder = idx)
+                )
+            } else if (match.colorHex == 0L && match.iconKey == "dots") {
+                db.categoryDao().update(match.copy(colorHex = def.colorHex, iconKey = def.iconKey, sortOrder = idx))
             }
         }
     }

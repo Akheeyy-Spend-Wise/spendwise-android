@@ -8,10 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,16 +18,20 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.akheeyy.spendwise.R
 import com.akheeyy.spendwise.data.*
+import com.akheeyy.spendwise.domain.CategoryDefaults
 import com.akheeyy.spendwise.domain.DailyLimit
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -76,6 +77,48 @@ fun LogoImage(size: Int) {
         modifier = Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp))
     )
 }
+
+// ---------------- Category visuals ----------------
+
+fun categoryIconVector(iconKey: String): ImageVector = when (iconKey) {
+    "restaurant" -> Icons.Filled.Restaurant
+    "cart" -> Icons.Filled.ShoppingCart
+    "car" -> Icons.Filled.DirectionsCar
+    "bag" -> Icons.Filled.ShoppingBag
+    "receipt" -> Icons.Filled.ReceiptLong
+    "heart" -> Icons.Filled.Favorite
+    "book" -> Icons.Filled.MenuBook
+    "movie" -> Icons.Filled.Movie
+    "home" -> Icons.Filled.Home
+    "fuel" -> Icons.Filled.LocalGasStation
+    "gift" -> Icons.Filled.CardGiftcard
+    "people" -> Icons.Filled.People
+    "cut" -> Icons.Filled.ContentCut
+    "card" -> Icons.Filled.CreditCard
+    "star" -> Icons.Filled.Star
+    else -> Icons.Filled.MoreHoriz
+}
+
+fun categoryColor(cat: Category): Color =
+    Color(if (cat.colorHex == 0L) CategoryDefaults.FALLBACK_COLOR else cat.colorHex)
+
+@Composable
+fun CategoryBadge(cat: Category, size: Int = 48, solid: Boolean = false) {
+    val color = categoryColor(cat)
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(if (solid) color else color.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            categoryIconVector(cat.iconKey),
+            contentDescription = cat.name,
+            tint = if (solid) Color.White else color,
+            modifier = Modifier.size((size * 0.52f).dp)
+        )
+    }
+}
+
+// ---------------- Shared dialog scaffolding ----------------
 
 @Composable
 private fun SimpleDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -145,26 +188,95 @@ private fun AccountRadioRows(accounts: List<Account>, balances: Map<Long, Long>,
     }
 }
 
-private val presetLabels = listOf("Food", "Travel", "Shopping", "Bills", "Other")
-private val seedNames = listOf("Food & Dining", "Groceries", "Travel", "Shopping", "Entertainment", "Health", "Education", "Other")
+data class SimpleExpenseSubmit(val amountPaise: Long, val categoryId: Long, val accountId: Long, val note: String)
 
-private fun presetFor(cat: Category): String? {
-    val n = cat.name
-    return presetLabels.firstOrNull { label ->
-        n == label || n.startsWith("$label ") || n.startsWith("$label &") ||
-            (label == "Food" && n.startsWith("Food"))
+// ---------------- Category create / edit dialog ----------------
+
+@Composable
+fun CategoryDialogSimple(
+    title: String,
+    submitText: String = "Save category",
+    initialName: String = "",
+    initialColor: Long = CategoryDefaults.FALLBACK_COLOR,
+    initialIcon: String = "dots",
+    existingNames: List<String>,
+    onDismiss: () -> Unit,
+    onSubmit: (name: String, colorHex: Long, iconKey: String) -> Unit,
+    archiveLabel: String? = null,
+    onArchiveToggle: (() -> Unit)? = null
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var color by remember { mutableStateOf(initialColor) }
+    var iconKey by remember { mutableStateOf(initialIcon) }
+    var error by remember { mutableStateOf("") }
+
+    val previewCat = Category(name = name.ifBlank { "New category" }, colorHex = color, iconKey = iconKey)
+
+    SimpleDialog(onDismiss) {
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CategoryBadge(previewCat, 56)
+            Spacer(Modifier.width(14.dp))
+            Text(name.ifBlank { "New category" }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        TextField2("Category name", name, { name = it })
+
+        Text("Icon", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CategoryDefaults.ICON_KEYS.chunked(5).forEach { rowKeys ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowKeys.forEach { key ->
+                        val selected = iconKey == key
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .background(if (selected) Color(color).copy(alpha = 0.18f) else Color(0xFFF1F4F2))
+                                .border(2.dp, if (selected) Brand else Color.Transparent, CircleShape)
+                                .clickable { iconKey = key },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(categoryIconVector(key), contentDescription = key, tint = if (selected) Color(color) else Muted, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        Text("Color", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CategoryDefaults.COLOR_SWATCHES.chunked(8).forEach { rowColors ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowColors.forEach { c ->
+                        val selected = color == c
+                        Box(
+                            Modifier.size(38.dp).clip(CircleShape).background(Color(c))
+                                .border(3.dp, if (selected) Brand else Color.Transparent, CircleShape)
+                                .clickable { color = c },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected color", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (error.isNotEmpty()) Text(error, color = ExpenseRed)
+        BigSaveButton(submitText) {
+            val trimmed = name.trim()
+            val duplicate = existingNames.any { it.equals(trimmed, ignoreCase = true) && !it.equals(initialName, ignoreCase = true) }
+            when {
+                trimmed.isBlank() -> error = "Enter a category name"
+                duplicate -> error = "A category with this name already exists"
+                else -> onSubmit(trimmed, color, iconKey)
+            }
+        }
+        if (archiveLabel != null && onArchiveToggle != null) {
+            TextButton(onClick = onArchiveToggle, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(archiveLabel, color = if (archiveLabel.contains("Archive")) ExpenseRed else Brand, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
-
-/** Tiles shown: the 5 presets plus any custom (non-seed) categories. */
-private fun categoryTiles(categories: List<Category>): List<String> {
-    val extras = categories.filter { c ->
-        c.name !in seedNames && presetFor(c) == null
-    }.map { it.name }
-    return presetLabels + extras
-}
-
-data class SimpleExpenseSubmit(val amountPaise: Long, val categoryName: String, val accountId: Long, val note: String)
 
 // ---------------- Expense dialog ----------------
 
@@ -175,24 +287,37 @@ fun ExpenseDialogSimple(
     balances: Map<Long, Long>,
     categories: List<Category>,
     initialAmountPaise: Long = 0,
-    initialCategoryName: String? = null,
+    initialCategoryId: Long? = null,
     initialAccountId: Long?,
     initialNote: String = "",
     onDismiss: () -> Unit,
+    onCreateCategory: (name: String, colorHex: Long, iconKey: String) -> Unit,
     onSubmit: (SimpleExpenseSubmit) -> Unit
 ) {
     var amount by remember { mutableStateOf(if (initialAmountPaise > 0) paiseToInput(initialAmountPaise) else "") }
-    var categoryName by remember {
+    var categoryId by remember {
         mutableStateOf(
-            initialCategoryName
-                ?: categories.firstOrNull { presetFor(it) == "Food" }?.let { "Food" }
-                ?: "Food"
+            initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
+                ?: categories.firstOrNull()?.id
         )
     }
     var accountId by remember { mutableStateOf(initialAccountId ?: accounts.firstOrNull()?.id) }
     var note by remember { mutableStateOf(initialNote) }
     var showNote by remember { mutableStateOf(initialNote.isNotBlank()) }
+    var showAllCats by remember { mutableStateOf(false) }
+    var showCreate by remember { mutableStateOf(false) }
+    var pendingNewName by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(categories) {
+        val pending = pendingNewName
+        if (pending != null) {
+            categories.firstOrNull { it.name.equals(pending, ignoreCase = true) }?.let {
+                categoryId = it.id
+                pendingNewName = null
+            }
+        }
+    }
 
     SimpleDialog(onDismiss) {
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -200,23 +325,60 @@ fun ExpenseDialogSimple(
         AmountField(amount, { amount = it }, autofocus = true)
 
         Text("Category", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        val tiles = categoryTiles(categories)
+        val tiles = if (showAllCats) categories else categories.take(8)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            tiles.chunked(2).forEach { rowTiles ->
+            val cells: List<Category?> = tiles + listOf(null) // null = "+ New" tile
+            cells.chunked(3).forEach { rowCells ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rowTiles.forEach { label ->
-                        val selected = categoryName == label
-                        Box(
-                            Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp))
-                                .background(if (selected) Brand else Color(0xFFEAF4EE))
-                                .clickable { categoryName = label },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label, color = if (selected) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    rowCells.forEach { cat ->
+                        if (cat == null) {
+                            Column(
+                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(20.dp))
+                                    .background(Color(0xFFF1F4F2)).clickable { showCreate = true }
+                                    .padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "New category", tint = Brand, modifier = Modifier.size(26.dp))
+                                Text("New", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand, textAlign = TextAlign.Center)
+                            }
+                        } else {
+                            val selected = categoryId == cat.id
+                            Column(
+                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(20.dp))
+                                    .background(if (selected) Color(0xFFE4F3EA) else Color(0xFFF7FAF8))
+                                    .border(2.dp, if (selected) Brand else Color.Transparent, RoundedCornerShape(20.dp))
+                                    .clickable { categoryId = cat.id }
+                                    .padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    CategoryBadge(cat, 44, solid = selected)
+                                    if (selected) {
+                                        Box(
+                                            Modifier.size(18.dp).clip(CircleShape).background(Brand),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(12.dp))
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    cat.name, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (selected) BrandDark else Ink, textAlign = TextAlign.Center, maxLines = 2
+                                )
+                            }
                         }
                     }
-                    if (rowTiles.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(3 - rowCells.size) { Spacer(Modifier.weight(1f)) }
                 }
+            }
+        }
+        if (categories.size > 8) {
+            TextButton(onClick = { showAllCats = !showAllCats }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(if (showAllCats) "Show fewer categories" else "More categories", color = Brand, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -234,10 +396,26 @@ fun ExpenseDialogSimple(
             val paise = DailyLimit.parseRupeesToPaise(amount)
             when {
                 paise == null || paise <= 0 -> error = "Enter the amount"
+                categoryId == null -> error = "Choose a category (or tap New)"
                 accountId == null -> error = "Choose where you paid from"
-                else -> onSubmit(SimpleExpenseSubmit(paise, categoryName, accountId!!, note.trim()))
+                else -> onSubmit(SimpleExpenseSubmit(paise, categoryId!!, accountId!!, note.trim()))
             }
         }
+    }
+
+    if (showCreate) {
+        CategoryDialogSimple(
+            title = "New category",
+            submitText = "Add category",
+            existingNames = categories.map { it.name },
+            onDismiss = { showCreate = false },
+            onSubmit = { name, color, icon ->
+                pendingNewName = name
+                showAllCats = true
+                onCreateCategory(name, color, icon)
+                showCreate = false
+            }
+        )
     }
 }
 
@@ -483,6 +661,7 @@ fun TxnRowSimple(
         TxnType.TRANSFER -> DailyLimit.formatPaise(t.amountPaise) to Ink
         TxnType.ADJUSTMENT -> DailyLimit.formatPaise(t.amountPaise) to if (t.amountPaise >= 0) Brand else ExpenseRed
     }
+    val expenseCat = if (t.txnType == TxnType.EXPENSE) t.categoryId?.let { categoriesById[it] } else null
     Card(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         shape = RoundedCornerShape(20.dp),
@@ -491,6 +670,10 @@ fun TxnRowSimple(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (expenseCat != null) {
+                CategoryBadge(expenseCat, 40)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 if (subtitle.isNotEmpty()) Text(subtitle, color = Muted, fontSize = 13.sp)
@@ -673,20 +856,159 @@ fun HistoryScreenSimple(
     }
 }
 
+// ---------------- Categories management ----------------
+
+@Composable
+private fun CategoriesManageScreen(
+    categories: List<Category>,
+    txns: List<Txn>,
+    onBack: () -> Unit,
+    onAdd: (name: String, colorHex: Long, iconKey: String) -> Unit,
+    onUpdate: (cat: Category, name: String, colorHex: Long, iconKey: String) -> Unit,
+    onArchive: (Category) -> Unit,
+    onRestore: (Category) -> Unit
+) {
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Category?>(null) }
+    val thisMonth = YearMonth.now()
+    val spentByCat = remember(txns) {
+        txns.filter { it.txnType == TxnType.EXPENSE && YearMonth.from(it.date) == thisMonth }
+            .groupBy { it.categoryId }.mapValues { (_, list) -> list.sumOf { it.amountPaise } }
+    }
+    val active = categories.filter { !it.isArchived }
+    val archived = categories.filter { it.isArchived }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+            Text("Categories", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("Defaults are included. Tap a category to change its name, color or icon. Archive hides it from Add Expense — history stays safe.", color = Muted, fontSize = 14.sp)
+
+        OutlinedButton(onClick = { creating = true }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp)) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = Brand)
+            Spacer(Modifier.width(6.dp))
+            Text("Add category", color = Brand, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        }
+
+        @Composable
+        fun catRow(cat: Category) {
+            Card(
+                Modifier.fillMaxWidth().clickable { editing = cat },
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, CardBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CategoryBadge(cat, 46)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(cat.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = if (cat.isArchived) Muted else Ink)
+                        val spent = spentByCat[cat.id] ?: 0L
+                        Text(
+                            if (cat.isArchived) "Hidden from picker" else if (spent > 0) "${DailyLimit.formatPaise(spent)} this month" else "No spends this month",
+                            color = Muted, fontSize = 13.sp
+                        )
+                    }
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit ${cat.name}", tint = Muted, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        active.forEach { catRow(it) }
+
+        if (archived.isNotEmpty()) {
+            Text("Hidden categories", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            archived.forEach { catRow(it) }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (creating) {
+        CategoryDialogSimple(
+            title = "New category",
+            submitText = "Add category",
+            existingNames = categories.map { it.name },
+            onDismiss = { creating = false },
+            onSubmit = { name, color, icon -> onAdd(name, color, icon); creating = false }
+        )
+    }
+    editing?.let { cat ->
+        CategoryDialogSimple(
+            title = "Edit category",
+            initialName = cat.name,
+            initialColor = if (cat.colorHex == 0L) CategoryDefaults.FALLBACK_COLOR else cat.colorHex,
+            initialIcon = cat.iconKey,
+            existingNames = categories.map { it.name },
+            onDismiss = { editing = null },
+            onSubmit = { name, color, icon -> onUpdate(cat, name, color, icon); editing = null },
+            archiveLabel = if (cat.isArchived) "Restore category" else "Archive category",
+            onArchiveToggle = {
+                if (cat.isArchived) onRestore(cat) else onArchive(cat)
+                editing = null
+            }
+        )
+    }
+}
+
 // ---------------- More ----------------
 
 @Composable
 fun MoreScreenSimple(
     accounts: List<Account>,
     balances: Map<Long, Long>,
+    expenseCategories: List<Category>,
+    txns: List<Txn>,
     onAddAccount: () -> Unit,
-    onAccountTap: (Account) -> Unit
+    onAccountTap: (Account) -> Unit,
+    onAddCategory: (name: String, colorHex: Long, iconKey: String) -> Unit,
+    onUpdateCategory: (cat: Category, name: String, colorHex: Long, iconKey: String) -> Unit,
+    onArchiveCategory: (Category) -> Unit,
+    onRestoreCategory: (Category) -> Unit
 ) {
+    var showCategories by remember { mutableStateOf(false) }
+    if (showCategories) {
+        CategoriesManageScreen(
+            categories = expenseCategories, txns = txns,
+            onBack = { showCategories = false },
+            onAdd = onAddCategory, onUpdate = onUpdateCategory,
+            onArchive = onArchiveCategory, onRestore = onRestoreCategory
+        )
+        return
+    }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("More", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+
+        Text("Categories", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Card(
+            Modifier.fillMaxWidth().clickable { showCategories = true },
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CategoryBadge(Category(name = "Categories", colorHex = BrandDarkHex, iconKey = "dots"), 48)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Expense categories", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(
+                        "${expenseCategories.count { !it.isArchived }} active · add, edit, hide",
+                        color = Muted, fontSize = 13.sp
+                    )
+                }
+                Text("›", fontSize = 26.sp, color = Muted)
+            }
+        }
+
         Text("My accounts", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         if (accounts.isEmpty()) Text("No accounts yet.", color = Muted, fontSize = 15.sp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -734,3 +1056,5 @@ fun MoreScreenSimple(
         Spacer(Modifier.height(10.dp))
     }
 }
+
+private const val BrandDarkHex: Long = 0xFF065F36

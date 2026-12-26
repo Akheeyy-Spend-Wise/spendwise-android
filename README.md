@@ -5,6 +5,10 @@ your money data never leaves the phone.
 
 - **Bank · Savings · Cash** — your money places, shown as three simple cards.
 - **Expense** — add in seconds: amount → category → save. Optional note.
+- **Categories** — 14 defaults (Food & Dining, Groceries, Travel, Shopping, Bills & Recharge,
+  Health, Education, Entertainment, Rent, Fuel, Family & Gifts, Personal Care, Loan / EMI, Other),
+  each with its own color + icon. Create your own (name, icon, color), edit or archive any
+  category under More → Expense categories; archiving keeps history intact.
 - **Add money** per account (salary, top-ups), **move money** between accounts
   (transfers are not expenses).
 - **History** — plain date-grouped list; tap to edit, swipe-free delete button.
@@ -25,7 +29,7 @@ Debug builds use applicationId suffix `.debug`.
 Push a version tag to build a signed APK + AAB and publish a GitHub Release:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 Release signing comes from GitHub Secrets in CI (`SIGNING_KEYSTORE_BASE64`,

@@ -50,26 +50,6 @@ class MainActivity : ComponentActivity() {
 
 private enum class Tab(val label: String) { HOME("Home"), HISTORY("History"), MORE("More") }
 
-// ---------------- Category helpers ----------------
-
-private suspend fun resolveCategoryId(repo: Repository, name: String): Long {
-    val cats = repo.categories.getAll().filter { it.kind == CategoryKind.EXPENSE.name }
-    val found = cats.firstOrNull { c ->
-        c.name == name || c.name.startsWith("$name ") || c.name.startsWith("$name &") ||
-            (name == "Food" && c.name.startsWith("Food"))
-    }
-    return found?.id ?: repo.categories.insert(Category(name = name, kind = CategoryKind.EXPENSE.name))
-}
-
-private fun displayCategoryName(catName: String?): String? = when {
-    catName == null -> null
-    catName.startsWith("Food") -> "Food"
-    catName.startsWith("Travel") -> "Travel"
-    catName.startsWith("Shopping") -> "Shopping"
-    catName.startsWith("Bills") -> "Bills"
-    else -> catName
-}
-
 // ---------------- App shell ----------------
 
 @Composable
@@ -93,7 +73,9 @@ private fun SpendWiseApp() {
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
     val billsById = remember(bills) { bills.associateBy { it.id } }
     val visibleAccounts = accounts.filter { !it.isHidden }
-    val expenseCategories = categories.filter { it.kind == CategoryKind.EXPENSE.name }
+    val expenseCategoriesAll = categories.filter { it.kind == CategoryKind.EXPENSE.name }
+        .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+    val expenseCategories = expenseCategoriesAll.filter { !it.isArchived }
 
     var tab by remember { mutableStateOf(Tab.HOME) }
     var expenseOpen by remember { mutableStateOf(false) }
@@ -204,8 +186,24 @@ private fun SpendWiseApp() {
                 )
                 Tab.MORE -> MoreScreenSimple(
                     accounts = accounts, balances = balances,
+                    expenseCategories = expenseCategoriesAll, txns = txns,
                     onAddAccount = { addAccountOpen = true },
-                    onAccountTap = { detailAccountId = it.id }
+                    onAccountTap = { detailAccountId = it.id },
+                    onAddCategory = { name, color, icon ->
+                        scope.launch {
+                            repo.categories.insert(Category(name = name, kind = CategoryKind.EXPENSE.name,
+                                colorHex = color, iconKey = icon, sortOrder = 1000 + expenseCategoriesAll.size))
+                        }
+                    },
+                    onUpdateCategory = { cat, name, color, icon ->
+                        scope.launch { repo.categories.update(cat.copy(name = name, colorHex = color, iconKey = icon)) }
+                    },
+                    onArchiveCategory = { cat ->
+                        scope.launch { repo.categories.update(cat.copy(isArchived = true)) }
+                    },
+                    onRestoreCategory = { cat ->
+                        scope.launch { repo.categories.update(cat.copy(isArchived = false)) }
+                    }
                 )
             }
         }
@@ -216,27 +214,36 @@ private fun SpendWiseApp() {
     if (expenseOpen) {
         val editing = expenseEdit
         val validIds = visibleAccounts.map { it.id }.toSet()
+        val visibleCatIds = expenseCategories.map { it.id }.toSet()
         ExpenseDialogSimple(
             title = if (editing != null) "Edit expense" else "Add expense",
             accounts = visibleAccounts, balances = balances, categories = expenseCategories,
             initialAmountPaise = editing?.amountPaise ?: 0,
-            initialCategoryName = editing?.categoryId?.let { displayCategoryName(categoriesById[it]?.name) },
+            initialCategoryId = editing?.categoryId ?: s.lastExpenseCategoryId.takeIf { it in visibleCatIds },
             initialAccountId = editing?.accountId ?: s.lastExpenseAccountId.takeIf { it in validIds } ?: visibleAccounts.firstOrNull()?.id,
             initialNote = editing?.note ?: "",
             onDismiss = { expenseOpen = false; expenseEdit = null },
+            onCreateCategory = { name, color, icon ->
+                scope.launch {
+                    repo.categories.insert(Category(name = name, kind = CategoryKind.EXPENSE.name,
+                        colorHex = color, iconKey = icon, sortOrder = 1000 + expenseCategoriesAll.size))
+                }
+            },
             onSubmit = { sub ->
                 scope.launch {
-                    val catId = resolveCategoryId(repo, sub.categoryName)
                     if (editing != null) {
-                        repo.txns.update(editing.copy(amountPaise = sub.amountPaise, categoryId = catId,
+                        repo.txns.update(editing.copy(amountPaise = sub.amountPaise, categoryId = sub.categoryId,
                             accountId = sub.accountId, note = sub.note))
                     } else {
                         repo.txns.insert(Txn(type = TxnType.EXPENSE.name, amountPaise = sub.amountPaise,
-                            accountId = sub.accountId, categoryId = catId, note = sub.note,
+                            accountId = sub.accountId, categoryId = sub.categoryId, note = sub.note,
                             dateEpochDay = LocalDate.now().toEpochDay()))
                     }
                     val cur = repo.settingsDao.get()
-                    if (cur != null) repo.settingsDao.upsert(cur.copy(lastExpenseAccountId = sub.accountId))
+                    if (cur != null) repo.settingsDao.upsert(cur.copy(
+                        lastExpenseAccountId = sub.accountId,
+                        lastExpenseCategoryId = sub.categoryId
+                    ))
                 }
                 expenseOpen = false; expenseEdit = null
             }
