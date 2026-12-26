@@ -96,7 +96,7 @@ private fun ChipRow(items: List<Pair<String, String>>, selected: String, onSelec
                 Modifier.height(46.dp).clip(RoundedCornerShape(15.dp))
                     .background(if (sel) Brand else MaterialTheme.colorScheme.surface)
                     .border(1.dp, if (sel) Brand else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(15.dp))
-                    .semantics { selected = sel }
+                    .semantics { this.selected = sel }
                     .clickable { onSelect(key) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
