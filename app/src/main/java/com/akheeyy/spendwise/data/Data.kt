@@ -195,6 +195,7 @@ interface BillDao {
     @Insert suspend fun insert(b: Bill): Long
     @Update suspend fun update(b: Bill)
     @Delete suspend fun delete(b: Bill)
+    @Query("DELETE FROM bills") suspend fun deleteAll()
 }
 
 @Dao
