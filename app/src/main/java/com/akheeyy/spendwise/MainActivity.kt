@@ -1,18 +1,19 @@
 package com.akheeyy.spendwise
 
 import android.app.DownloadManager
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,12 +23,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.akheeyy.spendwise.data.*
 import com.akheeyy.spendwise.domain.DailyLimit
 import com.akheeyy.spendwise.ui.*
 import com.akheeyy.spendwise.update.UpdateManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -35,8 +40,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val db = remember { AppDatabase.get(this@MainActivity) }
+            val themeSettings by db.settingsDao().observe().collectAsState(initial = null)
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (themeSettings?.themeMode) {
+                "DARK" -> true
+                "LIGHT" -> false
+                else -> systemDark
+            }
             MaterialTheme(
-                colorScheme = lightColorScheme(
+                colorScheme = if (dark) darkColorScheme(
+                    primary = BrandBright,
+                    onPrimary = Color(0xFF00391F),
+                    background = Color(0xFF0B1510),
+                    surface = Color(0xFF16241B),
+                    onSurface = Color(0xFFE6F1E9),
+                    surfaceVariant = Color(0xFF223528),
+                    onSurfaceVariant = Color(0xFFB7C9BC),
+                    outlineVariant = Color(0xFF33473A),
+                    error = Color(0xFFFF8A80)
+                ) else lightColorScheme(
                     primary = Brand,
                     onPrimary = Color.White,
                     background = ScreenBg,
@@ -45,21 +68,22 @@ class MainActivity : ComponentActivity() {
                     error = ExpenseRed
                 )
             ) {
-                Surface(Modifier.fillMaxSize(), color = ScreenBg) { SpendWiseApp() }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { SpendWiseApp(db) }
             }
         }
     }
 }
 
-private enum class Tab(val label: String) { HOME("Home"), HISTORY("History"), MORE("More") }
+private enum class Tab(val label: String) {
+    HOME("Home"), TRANSACTIONS("Transactions"), BUDGET("Budget"), REPORTS("Reports"), SETTINGS("Settings")
+}
 
 // ---------------- App shell ----------------
 
 @Composable
-private fun SpendWiseApp() {
+private fun SpendWiseApp(db: AppDatabase) {
     val context = LocalContext.current
-    val db = remember { AppDatabase.get(context) }
-    val repo = remember { Repository(db) }
+    val repo = remember(db) { Repository(db) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { repo.ensureSeeded() }
@@ -68,6 +92,8 @@ private fun SpendWiseApp() {
     val txns by repo.txns.observeAll().collectAsState(initial = emptyList())
     val bills by repo.bills.observeAll().collectAsState(initial = emptyList())
     val categories by repo.categories.observeAll().collectAsState(initial = emptyList())
+    val budgets by repo.budgets.observeAll().collectAsState(initial = emptyList())
+    val paymentMethods by repo.paymentMethods.observeAll().collectAsState(initial = emptyList())
     val settings by repo.settingsDao.observe().collectAsState(initial = null)
 
     val today = LocalDate.now()
@@ -79,6 +105,9 @@ private fun SpendWiseApp() {
     val expenseCategoriesAll = categories.filter { it.kind == CategoryKind.EXPENSE.name }
         .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
     val expenseCategories = expenseCategoriesAll.filter { !it.isArchived }
+    val activeIncomeCategories = categories.filter { it.kind == CategoryKind.INCOME.name && !it.isArchived }
+        .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+    val activePaymentMethods = paymentMethods.filter { !it.isArchived }
 
     var tab by remember { mutableStateOf(Tab.HOME) }
     var expenseOpen by remember { mutableStateOf(false) }
@@ -94,6 +123,26 @@ private fun SpendWiseApp() {
     var fixAccountId by remember { mutableStateOf<Long?>(null) }
     var genericEdit by remember { mutableStateOf<Txn?>(null) }
     var deleteTxn by remember { mutableStateOf<Txn?>(null) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var incomeOpen by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<ParsedBackup?>(null) }
+    var restoreError by remember { mutableStateOf<String?>(null) }
+
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: throw IllegalArgumentException("Couldn't read that file.")
+                    }
+                    pendingRestore = BackupManager.parseBackup(text)
+                } catch (e: Exception) {
+                    restoreError = e.message ?: "Invalid backup file."
+                }
+            }
+        }
+    }
 
     // ---------- GitHub in-app updates ----------
     val updatePrefs = remember { context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE) }
@@ -229,21 +278,132 @@ private fun SpendWiseApp() {
         }
     }
 
+    fun toast(msg: String) { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+
+    fun updateSettings(transform: (Settings) -> Settings) {
+        scope.launch {
+            val cur = repo.settingsDao.get() ?: return@launch
+            repo.settingsDao.upsert(transform(cur))
+        }
+    }
+
+    fun insertIncome(
+        amount: Long, note: String, categoryId: Long?, accountId: Long,
+        date: LocalDate, paymentMethodId: Long?, paymentMethodName: String
+    ) {
+        scope.launch {
+            repo.txns.insert(
+                Txn(type = TxnType.INCOME.name, amountPaise = amount, accountId = accountId,
+                    categoryId = categoryId, note = note, dateEpochDay = date.toEpochDay(),
+                    paymentMethodId = paymentMethodId, paymentMethodName = paymentMethodName)
+            )
+            if (paymentMethodId != null) {
+                val cur = repo.settingsDao.get()
+                if (cur != null) repo.settingsDao.upsert(cur.copy(lastExpensePaymentMethodId = paymentMethodId))
+            }
+        }
+    }
+
+    fun shareFile(file: File, mime: String, title: String) {
+        try {
+            val uri = FileProvider.getUriForFile(context, "com.akheeyy.spendwise.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, title))
+        } catch (e: Exception) {
+            toast("Couldn't share the file")
+        }
+    }
+
+    fun exportTextFile(name: String, content: String, mime: String, title: String) {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                File(dir, name).apply { writeText(content) }
+            }
+            shareFile(file, mime, title)
+        }
+    }
+
+    fun exportBackupNow() {
+        scope.launch {
+            val json = withContext(Dispatchers.IO) {
+                BackupManager.buildBackupJson(
+                    repo.accounts.getAll(), repo.categories.getAll(), repo.txns.getAll(),
+                    repo.budgets.getAll(), repo.paymentMethods.getAll(), repo.settingsDao.get()
+                )
+            }
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                File(dir, "spendwise-backup-$today.json").apply { writeText(json) }
+            }
+            shareFile(file, "application/json", "Spend Wise backup")
+        }
+    }
+
+    fun exportPdfNow() {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                val f = File(dir, "spendwise-statement-$today.pdf")
+                val all = repo.txns.getAll()
+                val incomeTotal = all.filter { it.txnType == TxnType.INCOME }.sumOf { it.amountPaise }
+                val expenseTotal = all.filter { it.txnType == TxnType.EXPENSE || it.txnType == TxnType.BILL_PAYMENT }.sumOf { it.amountPaise }
+                fun rs(paise: Long) = DailyLimit.formatPaise(paise).replace("₹", "Rs.")
+                val lines = mutableListOf(
+                    "Total income: ${rs(incomeTotal)}",
+                    "Total expenses: ${rs(expenseTotal)}",
+                    "Net: ${rs(incomeTotal - expenseTotal)}",
+                    ""
+                )
+                all.sortedByDescending { it.date }.take(500).forEach { t ->
+                    val (title, _) = txnTitle(t, accountsById, categoriesById, billsById)
+                    val sign = when (t.txnType) {
+                        TxnType.INCOME -> "+"
+                        TxnType.EXPENSE, TxnType.BILL_PAYMENT -> "-"
+                        else -> ""
+                    }
+                    lines.add("${t.date}  $title  $sign${rs(t.amountPaise)}")
+                }
+                BackupManager.writePdf(f, "Spend Wise statement · $today", lines)
+                f
+            }
+            shareFile(file, "application/pdf", "Spend Wise statement")
+        }
+    }
+
     Scaffold(
-        containerColor = ScreenBg,
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showQuickAdd = true },
+                containerColor = Brand,
+                contentColor = Color.White,
+                shape = CircleShape
+            ) { Icon(Icons.Filled.Add, contentDescription = "Add expense or income") }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                Tab.values().forEach { t ->
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                Tab.values().forEachIndexed { idx, t ->
+                    if (idx == 2) Spacer(Modifier.weight(1f))
                     val icon = when (t) {
                         Tab.HOME -> Icons.Filled.Home
-                        Tab.HISTORY -> Icons.Filled.List
-                        Tab.MORE -> Icons.Filled.Menu
+                        Tab.TRANSACTIONS -> Icons.Filled.List
+                        Tab.BUDGET -> Icons.Filled.AccountBalanceWallet
+                        Tab.REPORTS -> Icons.Filled.BarChart
+                        Tab.SETTINGS -> Icons.Filled.Settings
                     }
                     NavigationBarItem(
+                        modifier = Modifier.weight(1f),
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = { Icon(icon, contentDescription = t.label) },
-                        label = { Text(t.label) },
+                        label = { Text(t.label, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Brand,
                             selectedTextColor = Brand,
@@ -256,30 +416,71 @@ private fun SpendWiseApp() {
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                Tab.HOME -> HomeScreenSimple(
-                    accounts = visibleAccounts, balances = balances, totalMoney = totalMoney,
-                    spentToday = spentToday, spentThisMonth = spentThisMonth, todayTxns = todayTxns,
-                    accountsById = accountsById, categoriesById = categoriesById, billsById = billsById,
-                    onAddAccount = { addAccountOpen = true },
+                Tab.HOME -> DashboardScreen(
+                    accounts = visibleAccounts, balances = balances, txns = txns,
+                    categoriesById = categoriesById, accountsById = accountsById, billsById = billsById,
+                    budgets = budgets, dateFormatKey = s.dateFormat,
                     onAddExpense = { expenseEdit = null; expenseOpen = true },
+                    onAddIncome = { incomeOpen = true },
+                    onAddAccount = { addAccountOpen = true },
                     onAccountTap = { detailAccountId = it.id },
                     onAddMoney = { addMoneyAccount = it },
-                    onSeeAll = { tab = Tab.HISTORY },
-                    onTxnTap = { openEdit(it) }
+                    onSeeAllTransactions = { tab = Tab.TRANSACTIONS },
+                    onTxnTap = { openEdit(it) },
+                    onOpenBudget = { tab = Tab.BUDGET }
                 )
-                Tab.HISTORY -> HistoryScreenSimple(
-                    txns = txns, spentThisMonth = spentThisMonth,
+                Tab.TRANSACTIONS -> TransactionsScreen(
+                    txns = txns,
                     accountsById = accountsById, categoriesById = categoriesById, billsById = billsById,
+                    dateFormatKey = s.dateFormat, firstDayOfWeek = s.firstDayOfWeek,
                     onEdit = { openEdit(it) },
                     onDelete = { deleteTxn = it }
                 )
-                Tab.MORE -> MoreScreenSimple(
+                Tab.BUDGET -> BudgetScreen(
+                    budgets = budgets, txns = txns, categories = expenseCategories,
+                    onSetTotalBudget = { amount ->
+                        scope.launch {
+                            val existing = budgets.firstOrNull { it.categoryId == 0L }
+                            if (amount <= 0) {
+                                if (existing != null) repo.budgets.delete(existing)
+                            } else if (existing != null) {
+                                repo.budgets.update(existing.copy(amountPaise = amount))
+                            } else {
+                                repo.budgets.upsert(Budget(categoryId = 0L, amountPaise = amount))
+                            }
+                        }
+                    },
+                    onSetCategoryBudget = { cat, amount ->
+                        scope.launch {
+                            val existing = budgets.firstOrNull { it.categoryId == cat.id }
+                            if (amount <= 0) {
+                                if (existing != null) repo.budgets.delete(existing)
+                            } else if (existing != null) {
+                                repo.budgets.update(existing.copy(amountPaise = amount))
+                            } else {
+                                repo.budgets.upsert(Budget(categoryId = cat.id, amountPaise = amount))
+                            }
+                        }
+                    },
+                    onRemoveBudget = { b -> scope.launch { repo.budgets.delete(b) } }
+                )
+                Tab.REPORTS -> ReportsScreen(
+                    txns = txns, categoriesById = categoriesById,
+                    savingsAccountsTotal = visibleAccounts.filter { it.isSavings }.sumOf { balances[it.id] ?: 0 },
+                    dateFormatKey = s.dateFormat, firstDayOfWeek = s.firstDayOfWeek
+                )
+                Tab.SETTINGS -> SettingsScreen(
+                    settings = s,
                     accounts = accounts, balances = balances,
                     expenseCategories = expenseCategoriesAll, txns = txns,
+                    paymentMethods = paymentMethods,
                     currentVersion = currentVersion,
                     checkingUpdate = checkingUpdate,
                     updateStatus = updateStatus,
                     onCheckUpdates = { launchCheckUpdates(true) },
+                    onThemeMode = { mode -> updateSettings { it.copy(themeMode = mode) } },
+                    onDateFormat = { fmt -> updateSettings { it.copy(dateFormat = fmt) } },
+                    onFirstDayOfWeek = { dow -> updateSettings { it.copy(firstDayOfWeek = dow) } },
                     onAddAccount = { addAccountOpen = true },
                     onAccountTap = { detailAccountId = it.id },
                     onAddCategory = { name, color, icon ->
@@ -296,6 +497,59 @@ private fun SpendWiseApp() {
                     },
                     onRestoreCategory = { cat ->
                         scope.launch { repo.categories.update(cat.copy(isArchived = false)) }
+                    },
+                    onDeleteCategory = { cat ->
+                        scope.launch {
+                            repo.txns.clearCategory(cat.id)
+                            repo.categories.delete(cat)
+                        }
+                    },
+                    onAddPayment = { name, icon, color ->
+                        scope.launch {
+                            repo.paymentMethods.insert(PaymentMethod(name = name, iconKey = icon,
+                                colorHex = color, sortOrder = 1000 + paymentMethods.size))
+                        }
+                    },
+                    onUpdatePayment = { method, name, icon, color ->
+                        scope.launch { repo.paymentMethods.update(method.copy(name = name, iconKey = icon, colorHex = color)) }
+                    },
+                    onArchivePayment = { method ->
+                        scope.launch { repo.paymentMethods.update(method.copy(isArchived = true)) }
+                    },
+                    onRestorePayment = { method ->
+                        scope.launch { repo.paymentMethods.update(method.copy(isArchived = false)) }
+                    },
+                    onDeletePayment = { method ->
+                        scope.launch {
+                            repo.txns.clearPaymentMethod(method.id)
+                            repo.paymentMethods.delete(method)
+                        }
+                    },
+                    onExportBackup = { exportBackupNow() },
+                    onRestoreClick = {
+                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onExportCsv = {
+                        exportTextFile(
+                            "spendwise-transactions-$today.csv",
+                            BackupManager.buildCsv(txns, accountsById, categoriesById, billsById),
+                            "text/csv", "Export CSV"
+                        )
+                    },
+                    onExportExcel = {
+                        exportTextFile(
+                            "spendwise-transactions-$today.xls",
+                            BackupManager.buildExcelXls(txns, accountsById, categoriesById, billsById),
+                            "application/vnd.ms-excel", "Export Excel"
+                        )
+                    },
+                    onExportPdf = { exportPdfNow() },
+                    onClearAllData = {
+                        scope.launch {
+                            repo.clearAllData()
+                            tab = Tab.HOME
+                            toast("All data cleared")
+                        }
                     }
                 )
             }
@@ -311,9 +565,12 @@ private fun SpendWiseApp() {
         ExpenseDialogSimple(
             title = if (editing != null) "Edit expense" else "Add expense",
             accounts = visibleAccounts, balances = balances, categories = expenseCategories,
+            paymentMethods = activePaymentMethods,
             initialAmountPaise = editing?.amountPaise ?: 0,
             initialCategoryId = editing?.categoryId ?: s.lastExpenseCategoryId.takeIf { it in visibleCatIds },
             initialAccountId = editing?.accountId ?: s.lastExpenseAccountId.takeIf { it in validIds } ?: visibleAccounts.firstOrNull()?.id,
+            initialPaymentMethodId = editing?.paymentMethodId ?: s.lastExpensePaymentMethodId.takeIf { id -> activePaymentMethods.any { it.id == id } },
+            initialDate = editing?.date ?: today,
             initialNote = editing?.note ?: "",
             onDismiss = { expenseOpen = false; expenseEdit = null },
             onCreateCategory = { name, color, icon ->
@@ -326,16 +583,19 @@ private fun SpendWiseApp() {
                 scope.launch {
                     if (editing != null) {
                         repo.txns.update(editing.copy(amountPaise = sub.amountPaise, categoryId = sub.categoryId,
-                            accountId = sub.accountId, note = sub.note))
+                            accountId = sub.accountId, note = sub.note, dateEpochDay = sub.date.toEpochDay(),
+                            paymentMethodId = sub.paymentMethodId, paymentMethodName = sub.paymentMethodName))
                     } else {
                         repo.txns.insert(Txn(type = TxnType.EXPENSE.name, amountPaise = sub.amountPaise,
                             accountId = sub.accountId, categoryId = sub.categoryId, note = sub.note,
-                            dateEpochDay = LocalDate.now().toEpochDay()))
+                            dateEpochDay = sub.date.toEpochDay(),
+                            paymentMethodId = sub.paymentMethodId, paymentMethodName = sub.paymentMethodName))
                     }
                     val cur = repo.settingsDao.get()
                     if (cur != null) repo.settingsDao.upsert(cur.copy(
                         lastExpenseAccountId = sub.accountId,
-                        lastExpenseCategoryId = sub.categoryId
+                        lastExpenseCategoryId = sub.categoryId,
+                        lastExpensePaymentMethodId = sub.paymentMethodId ?: 0L
                     ))
                 }
                 expenseOpen = false; expenseEdit = null
@@ -346,13 +606,30 @@ private fun SpendWiseApp() {
     addMoneyAccount?.let { acc ->
         AddMoneyDialogSimple(
             title = "Add money", account = acc,
+            categories = activeIncomeCategories,
+            paymentMethods = activePaymentMethods,
+            initialPaymentMethodId = s.lastExpensePaymentMethodId.takeIf { id -> activePaymentMethods.any { it.id == id } },
             onDismiss = { addMoneyAccount = null },
-            onSubmit = { amount, note ->
-                scope.launch {
-                    repo.txns.insert(Txn(type = TxnType.INCOME.name, amountPaise = amount,
-                        accountId = acc.id, note = note, dateEpochDay = LocalDate.now().toEpochDay()))
-                }
+            onSubmit = { amount, note, catId, _, date, payId, payName ->
+                insertIncome(amount, note, catId, acc.id, date, payId, payName)
                 addMoneyAccount = null
+            }
+        )
+    }
+
+    if (incomeOpen) {
+        val validIds = visibleAccounts.map { it.id }.toSet()
+        AddMoneyDialogSimple(
+            title = "Add income", account = null,
+            accounts = visibleAccounts, balances = balances,
+            categories = activeIncomeCategories,
+            paymentMethods = activePaymentMethods,
+            initialAccountId = s.salaryAccountId.takeIf { it in validIds } ?: visibleAccounts.firstOrNull()?.id,
+            initialPaymentMethodId = s.lastExpensePaymentMethodId.takeIf { id -> activePaymentMethods.any { it.id == id } },
+            onDismiss = { incomeOpen = false },
+            onSubmit = { amount, note, catId, accountId, date, payId, payName ->
+                insertIncome(amount, note, catId, accountId, date, payId, payName)
+                incomeOpen = false
             }
         )
     }
@@ -360,10 +637,18 @@ private fun SpendWiseApp() {
     incomeEdit?.let { t ->
         AddMoneyDialogSimple(
             title = "Edit income", account = accountsById[t.accountId],
+            categories = activeIncomeCategories,
+            paymentMethods = activePaymentMethods,
             initialAmountPaise = t.amountPaise, initialNote = t.note,
+            initialCategoryId = t.categoryId,
+            initialPaymentMethodId = t.paymentMethodId,
+            initialDate = t.date,
             onDismiss = { incomeEdit = null },
-            onSubmit = { amount, note ->
-                scope.launch { repo.txns.update(t.copy(amountPaise = amount, note = note)) }
+            onSubmit = { amount, note, catId, _, date, payId, payName ->
+                scope.launch {
+                    repo.txns.update(t.copy(amountPaise = amount, note = note, categoryId = catId,
+                        dateEpochDay = date.toEpochDay(), paymentMethodId = payId, paymentMethodName = payName))
+                }
                 incomeEdit = null
             }
         )
@@ -481,6 +766,73 @@ private fun SpendWiseApp() {
                 scope.launch { repo.txns.delete(t) }
                 deleteTxn = null
             }
+        )
+    }
+
+    // ---------- Quick add (center + button) ----------
+
+    if (showQuickAdd) {
+        AlertDialog(
+            onDismissRequest = { showQuickAdd = false },
+            title = { Text("Add") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { showQuickAdd = false; expenseEdit = null; expenseOpen = true },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand)
+                    ) { Text("Add expense", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = { showQuickAdd = false; incomeOpen = true },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp)
+                    ) { Text("Add income", color = Brand, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = { showQuickAdd = false; transferEdit = null; transferFrom = null; transferOpen = true },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp)
+                    ) { Text("Move money", color = Brand, fontWeight = FontWeight.Bold) }
+                }
+            },
+            confirmButton = { },
+            dismissButton = { TextButton(onClick = { showQuickAdd = false }) { Text("Cancel") } }
+        )
+    }
+
+    // ---------- Backup restore confirmation ----------
+
+    pendingRestore?.let { parsed ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Restore this backup?") },
+            text = {
+                Text(
+                    "This backup contains ${parsed.accounts.size} account(s), ${parsed.txns.size} transaction(s), " +
+                        "${parsed.categories.size} categories and ${parsed.budgets.size} budget(s).\n\n" +
+                        "Restoring replaces ALL current data on this phone. This cannot be undone — export a backup first if unsure."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        repo.restoreAll(parsed)
+                        pendingRestore = null
+                        tab = Tab.HOME
+                        toast("Backup restored")
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } }
+        )
+    }
+
+    restoreError?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { restoreError = null },
+            title = { Text("Couldn't restore") },
+            text = { Text(msg) },
+            confirmButton = { Button(onClick = { restoreError = null }) { Text("OK") } }
         )
     }
 

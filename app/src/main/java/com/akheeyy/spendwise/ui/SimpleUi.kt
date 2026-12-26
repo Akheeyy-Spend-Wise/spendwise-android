@@ -84,6 +84,9 @@ fun categoryIconVector(iconKey: String): ImageVector = when (iconKey) {
     "restaurant" -> Icons.Filled.Restaurant
     "cart" -> Icons.Filled.ShoppingCart
     "car" -> Icons.Filled.DirectionsCar
+    "flight" -> Icons.Filled.Flight
+    "laptop" -> Icons.Filled.LaptopMac
+    "chart" -> Icons.Filled.TrendingUp
     "bag" -> Icons.Filled.ShoppingBag
     "receipt" -> Icons.Filled.ReceiptLong
     "heart" -> Icons.Filled.Favorite
@@ -123,7 +126,7 @@ fun CategoryBadge(cat: Category, size: Int = 48, solid: Boolean = false) {
 @Composable
 private fun SimpleDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(22.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -188,7 +191,91 @@ private fun AccountRadioRows(accounts: List<Account>, balances: Map<Long, Long>,
     }
 }
 
-data class SimpleExpenseSubmit(val amountPaise: Long, val categoryId: Long, val accountId: Long, val note: String)
+data class SimpleExpenseSubmit(
+    val amountPaise: Long,
+    val categoryId: Long,
+    val accountId: Long,
+    val note: String,
+    val date: LocalDate = LocalDate.now(),
+    val paymentMethodId: Long? = null,
+    val paymentMethodName: String = ""
+)
+
+// ---------------- Payment methods visuals ----------------
+
+fun paymentIconVector(iconKey: String): ImageVector = when (iconKey) {
+    "cash" -> Icons.Filled.AttachMoney
+    "upi" -> Icons.Filled.PhoneAndroid
+    "card" -> Icons.Filled.CreditCard
+    "bank" -> Icons.Filled.AccountBalance
+    "transfer" -> Icons.Filled.SwapHoriz
+    "wallet" -> Icons.Filled.AccountBalanceWallet
+    else -> Icons.Filled.MoreHoriz
+}
+
+@Composable
+fun PaymentBadge(method: PaymentMethod, size: Int = 44) {
+    val color = Color(if (method.colorHex == 0L) CategoryDefaults.FALLBACK_COLOR else method.colorHex)
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(paymentIconVector(method.iconKey), contentDescription = method.name, tint = color, modifier = Modifier.size((size * 0.52f).dp))
+    }
+}
+
+@Composable
+fun PaymentMethodChips(methods: List<PaymentMethod>, selectedId: Long?, onSelect: (Long) -> Unit) {
+    if (methods.isEmpty()) return
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        methods.forEach { m ->
+            val selected = selectedId == m.id
+            Row(
+                Modifier.height(48.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (selected) Brand else Color(0xFFEAF4EE))
+                    .clickable { onSelect(m.id) }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    paymentIconVector(m.iconKey), contentDescription = null,
+                    tint = if (selected) Color.White else Color(if (m.colorHex == 0L) CategoryDefaults.FALLBACK_COLOR else m.colorHex),
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(m.name, color = if (selected) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun LabelChipsRow(label: String, items: List<Pair<Long, String>>, selectedId: Long?, onSelect: (Long) -> Unit) {
+    if (items.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items.forEach { (id, name) ->
+                val selected = selectedId == id
+                Box(
+                    Modifier.height(48.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) Brand else Color(0xFFEAF4EE))
+                        .clickable { onSelect(id) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(name, color = if (selected) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
 
 // ---------------- Category create / edit dialog ----------------
 
@@ -203,7 +290,9 @@ fun CategoryDialogSimple(
     onDismiss: () -> Unit,
     onSubmit: (name: String, colorHex: Long, iconKey: String) -> Unit,
     archiveLabel: String? = null,
-    onArchiveToggle: (() -> Unit)? = null
+    onArchiveToggle: (() -> Unit)? = null,
+    deleteLabel: String? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     var name by remember { mutableStateOf(initialName) }
     var color by remember { mutableStateOf(initialColor) }
@@ -275,6 +364,11 @@ fun CategoryDialogSimple(
                 Text(archiveLabel, color = if (archiveLabel.contains("Archive")) ExpenseRed else Brand, fontWeight = FontWeight.SemiBold)
             }
         }
+        if (deleteLabel != null && onDelete != null) {
+            TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(deleteLabel, color = ExpenseRed, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -286,9 +380,12 @@ fun ExpenseDialogSimple(
     accounts: List<Account>,
     balances: Map<Long, Long>,
     categories: List<Category>,
+    paymentMethods: List<PaymentMethod> = emptyList(),
     initialAmountPaise: Long = 0,
     initialCategoryId: Long? = null,
     initialAccountId: Long?,
+    initialPaymentMethodId: Long? = null,
+    initialDate: LocalDate = LocalDate.now(),
     initialNote: String = "",
     onDismiss: () -> Unit,
     onCreateCategory: (name: String, colorHex: Long, iconKey: String) -> Unit,
@@ -302,6 +399,13 @@ fun ExpenseDialogSimple(
         )
     }
     var accountId by remember { mutableStateOf(initialAccountId ?: accounts.firstOrNull()?.id) }
+    var paymentMethodId by remember {
+        mutableStateOf(
+            initialPaymentMethodId?.takeIf { id -> paymentMethods.any { it.id == id } }
+                ?: paymentMethods.firstOrNull()?.id
+        )
+    }
+    var date by remember { mutableStateOf(initialDate) }
     var note by remember { mutableStateOf(initialNote) }
     var showNote by remember { mutableStateOf(initialNote.isNotBlank()) }
     var showAllCats by remember { mutableStateOf(false) }
@@ -385,6 +489,12 @@ fun ExpenseDialogSimple(
         Text("Paid from", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         AccountRadioRows(accounts, balances, accountId) { accountId = it }
 
+        if (paymentMethods.isNotEmpty()) {
+            Text("Payment method", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            PaymentMethodChips(paymentMethods, paymentMethodId) { paymentMethodId = it }
+        }
+        DateField("Date", date) { date = it }
+
         if (showNote) {
             OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true,
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
@@ -398,7 +508,17 @@ fun ExpenseDialogSimple(
                 paise == null || paise <= 0 -> error = "Enter the amount"
                 categoryId == null -> error = "Choose a category (or tap New)"
                 accountId == null -> error = "Choose where you paid from"
-                else -> onSubmit(SimpleExpenseSubmit(paise, categoryId!!, accountId!!, note.trim()))
+                else -> onSubmit(
+                    SimpleExpenseSubmit(
+                        amountPaise = paise,
+                        categoryId = categoryId!!,
+                        accountId = accountId!!,
+                        note = note.trim(),
+                        date = date,
+                        paymentMethodId = paymentMethodId,
+                        paymentMethodName = paymentMethods.firstOrNull { it.id == paymentMethodId }?.name ?: ""
+                    )
+                )
             }
         }
     }
@@ -425,13 +545,32 @@ fun ExpenseDialogSimple(
 fun AddMoneyDialogSimple(
     title: String,
     account: Account?,
+    accounts: List<Account> = emptyList(),
+    balances: Map<Long, Long> = emptyMap(),
+    categories: List<Category> = emptyList(),
+    paymentMethods: List<PaymentMethod> = emptyList(),
     initialAmountPaise: Long = 0,
+    initialAccountId: Long? = null,
+    initialCategoryId: Long? = null,
+    initialPaymentMethodId: Long? = null,
+    initialDate: LocalDate = LocalDate.now(),
     initialNote: String = "",
     onDismiss: () -> Unit,
-    onSubmit: (amountPaise: Long, note: String) -> Unit
+    onSubmit: (amountPaise: Long, note: String, categoryId: Long?, accountId: Long, date: LocalDate, paymentMethodId: Long?, paymentMethodName: String) -> Unit
 ) {
     var amount by remember { mutableStateOf(if (initialAmountPaise > 0) paiseToInput(initialAmountPaise) else "") }
     var note by remember { mutableStateOf(initialNote) }
+    var accountId by remember { mutableStateOf(initialAccountId ?: account?.id ?: accounts.firstOrNull()?.id) }
+    var categoryId by remember {
+        mutableStateOf(initialCategoryId?.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id)
+    }
+    var paymentMethodId by remember {
+        mutableStateOf(
+            initialPaymentMethodId?.takeIf { id -> paymentMethods.any { it.id == id } }
+                ?: paymentMethods.firstOrNull()?.id
+        )
+    }
+    var date by remember { mutableStateOf(initialDate) }
     var error by remember { mutableStateOf("") }
     SimpleDialog(onDismiss) {
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -447,13 +586,35 @@ fun AddMoneyDialogSimple(
         }
         Text("How much?", color = Muted, fontSize = 15.sp)
         AmountField(amount, { amount = it }, autofocus = true)
+        if (accounts.isNotEmpty()) {
+            Text("Credit to", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            AccountRadioRows(accounts, balances, accountId) { accountId = it }
+        }
+        if (categories.isNotEmpty()) {
+            LabelChipsRow(
+                label = "Category",
+                items = categories.map { it.id to it.name },
+                selectedId = categoryId
+            ) { categoryId = it }
+        }
+        if (paymentMethods.isNotEmpty()) {
+            Text("Payment method", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            PaymentMethodChips(paymentMethods, paymentMethodId) { paymentMethodId = it }
+        }
+        DateField("Date", date) { date = it }
         OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true,
             shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
         if (error.isNotEmpty()) Text(error, color = ExpenseRed)
         BigSaveButton("Save") {
             val paise = DailyLimit.parseRupeesToPaise(amount)
-            if (paise == null || paise <= 0) error = "Enter the amount"
-            else onSubmit(paise, note.trim())
+            when {
+                paise == null || paise <= 0 -> error = "Enter the amount"
+                accountId == null -> error = "Choose an account"
+                else -> onSubmit(
+                    paise, note.trim(), categoryId, accountId!!, date, paymentMethodId,
+                    paymentMethods.firstOrNull { it.id == paymentMethodId }?.name ?: ""
+                )
+            }
         }
     }
 }
@@ -611,7 +772,7 @@ fun AccountDetailDialog(
             }
             IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
         }
-        Text(DailyLimit.formatPaise(balancePaise), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(DailyLimit.formatPaise(balancePaise), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         BigSaveButton("Add money") { onAddMoney() }
         OutlinedButton(onClick = onMoveMoney, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(20.dp)) {
             Text("Move money", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Brand)
@@ -637,8 +798,8 @@ fun txnTitle(t: Txn, accountsById: Map<Long, Account>, categoriesById: Map<Long,
     val acc = accountsById[t.accountId]?.name ?: "Account"
     val cat = t.categoryId?.let { categoriesById[it]?.name }
     return when (t.txnType) {
-        TxnType.EXPENSE -> (cat ?: "Expense") to listOf(acc, t.note).filter { it.isNotBlank() }.joinToString(" · ")
-        TxnType.INCOME -> (if (t.isSalary) "Salary" else (cat ?: "Income")) to listOf(acc, t.note).filter { it.isNotBlank() }.joinToString(" · ")
+        TxnType.EXPENSE -> (cat ?: "Expense") to listOf(acc, t.paymentMethodName, t.note).filter { it.isNotBlank() }.joinToString(" · ")
+        TxnType.INCOME -> (if (t.isSalary) "Salary" else (cat ?: "Income")) to listOf(acc, t.paymentMethodName, t.note).filter { it.isNotBlank() }.joinToString(" · ")
         TxnType.TRANSFER -> "Moved money" to "${accountsById[t.accountId]?.name ?: "?"} → ${t.toAccountId?.let { accountsById[it]?.name } ?: "?"}${if (t.note.isNotBlank()) " · ${t.note}" else ""}"
         TxnType.BILL_PAYMENT -> (t.billId?.let { billsById[it]?.name } ?: "Bill payment") to listOf(acc, t.note).filter { it.isNotBlank() }.joinToString(" · ")
         TxnType.ADJUSTMENT -> "Balance fixed" to listOf(acc, t.note).filter { it.isNotBlank() }.joinToString(" · ")
@@ -658,14 +819,14 @@ fun TxnRowSimple(
     val (amountText, amountColor) = when (t.txnType) {
         TxnType.EXPENSE, TxnType.BILL_PAYMENT -> ("−" + DailyLimit.formatPaise(t.amountPaise)) to ExpenseRed
         TxnType.INCOME -> ("+" + DailyLimit.formatPaise(t.amountPaise)) to Brand
-        TxnType.TRANSFER -> DailyLimit.formatPaise(t.amountPaise) to Ink
+        TxnType.TRANSFER -> DailyLimit.formatPaise(t.amountPaise) to MaterialTheme.colorScheme.onSurface
         TxnType.ADJUSTMENT -> DailyLimit.formatPaise(t.amountPaise) to if (t.amountPaise >= 0) Brand else ExpenseRed
     }
     val expenseCat = if (t.txnType == TxnType.EXPENSE) t.categoryId?.let { categoriesById[it] } else null
     Card(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, CardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -755,7 +916,7 @@ fun HomeScreenSimple(
                     Card(
                         Modifier.fillMaxWidth().clickable { onAccountTap(a) },
                         shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, CardBorder),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
@@ -859,17 +1020,19 @@ fun HistoryScreenSimple(
 // ---------------- Categories management ----------------
 
 @Composable
-private fun CategoriesManageScreen(
+fun CategoriesManageScreen(
     categories: List<Category>,
     txns: List<Txn>,
     onBack: () -> Unit,
     onAdd: (name: String, colorHex: Long, iconKey: String) -> Unit,
     onUpdate: (cat: Category, name: String, colorHex: Long, iconKey: String) -> Unit,
     onArchive: (Category) -> Unit,
-    onRestore: (Category) -> Unit
+    onRestore: (Category) -> Unit,
+    onDeleteCategory: (Category) -> Unit = {}
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Category?>(null) }
+    var pendingDelete by remember { mutableStateOf<Category?>(null) }
     val thisMonth = YearMonth.now()
     val spentByCat = remember(txns) {
         txns.filter { it.txnType == TxnType.EXPENSE && YearMonth.from(it.date) == thisMonth }
@@ -899,7 +1062,7 @@ private fun CategoriesManageScreen(
             Card(
                 Modifier.fillMaxWidth().clickable { editing = cat },
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, CardBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -950,6 +1113,21 @@ private fun CategoriesManageScreen(
             onArchiveToggle = {
                 if (cat.isArchived) onRestore(cat) else onArchive(cat)
                 editing = null
+            },
+            deleteLabel = if (CategoryDefaults.LIST.any { it.name == cat.name }) null else "Delete category",
+            onDelete = { pendingDelete = cat }
+        )
+    }
+    pendingDelete?.let { cat ->
+        ConfirmDialog(
+            title = "Delete '${cat.name}'?",
+            message = "This category will be removed. Its past expenses will show as Uncategorised. This cannot be undone.",
+            confirmText = "Delete",
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                onDeleteCategory(cat)
+                pendingDelete = null
+                editing = null
             }
         )
     }
@@ -995,7 +1173,7 @@ fun MoreScreenSimple(
         Card(
             Modifier.fillMaxWidth().clickable { showCategories = true },
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, CardBorder),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -1017,7 +1195,7 @@ fun MoreScreenSimple(
         Card(
             Modifier.fillMaxWidth().clickable { onCheckUpdates() },
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, CardBorder),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -1051,7 +1229,7 @@ fun MoreScreenSimple(
                 Card(
                     Modifier.fillMaxWidth().clickable { onAccountTap(a) },
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, CardBorder),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {

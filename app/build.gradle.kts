@@ -19,7 +19,7 @@ fun signingValue(envName: String, propName: String): String? =
 val (appVersionName, appVersionCode) = run {
     System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }?.let { it to (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1) }
         ?: project.findProperty("versionNameOverride")?.toString()?.let { it to (project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 1) }
-        ?: ("0.4.0" to 4)
+        ?: ("1.0.0" to 6)
 }
 
 android {

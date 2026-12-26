@@ -9,11 +9,13 @@ class CategoryDefaultsTest {
 
     @Test fun defaultsAreCompleteAndUnique() {
         val names = CategoryDefaults.LIST.map { it.name }
-        assertEquals(14, names.size)
+        assertEquals(16, names.size)
         assertEquals(names.size, names.distinct().size)
         assertTrue(names.contains("Other"))
         assertTrue(names.contains("Food & Dining"))
         assertTrue(names.contains("Bills & Recharge"))
+        assertTrue(names.contains("Transport"))
+        assertTrue(names.contains("Personal"))
     }
 
     @Test fun colorsAndIconsAreValid() {

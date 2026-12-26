@@ -1,48 +1,56 @@
 # Spend Wise
 
-A simple expense tracker for ordinary people. No login, no ads, works fully offline —
-your money data never leaves the phone.
+A simple, completely offline expense tracker for ordinary people. No login, no ads,
+no cloud sync, no tracking — all data stays on the phone. Currency fixed to ₹ INR.
 
-- **Bank · Savings · Cash** — your money places, shown as three simple cards.
-- **Expense** — add in seconds: amount → category → save. Optional note.
-- **Categories** — 14 defaults (Food & Dining, Groceries, Travel, Shopping, Bills & Recharge,
-  Health, Education, Entertainment, Rent, Fuel, Family & Gifts, Personal Care, Loan / EMI, Other),
-  each with its own color + icon. Create your own (name, icon, color), edit or archive any
-  category under More → Expense categories; archiving keeps history intact.
-- **Add money** per account (salary, top-ups), **move money** between accounts
-  (transfers are not expenses).
-- **History** — plain date-grouped list; tap to edit, swipe-free delete button.
-- Money stored as whole paise (`Long`). Currency: ₹ INR.
-- Package `com.akheeyy.spendwise` · Min SDK 26 · Target SDK 35
-- Kotlin + Jetpack Compose + Room + WorkManager
+- **Bank · Savings · Cash** accounts with ledger-derived balances; transfers between
+  accounts are not expenses.
+- **Dashboard** — total balance, income/expenses this month, today's expenses,
+  monthly budget progress, 6-month income-vs-expense bar chart, top spending
+  categories, recent transactions, quick Add Expense / Add Income actions.
+- **Transactions** — add/edit/delete income & expenses (amount, category, account,
+  payment method, date, note), with search, filters (type, date range incl. custom,
+  category) and sorting (date/amount). Delete always asks first.
+- **Categories** — 16 expense defaults (Food & Dining, Groceries, Travel, Transport,
+  Shopping, Bills & Recharge, Health, Education, Entertainment, Rent, Fuel,
+  Family & Gifts, Personal Care, Personal, Loan/EMI, Other) and income defaults
+  (Salary, Business, Freelance, Investment Returns, Gift, Other Income), each with
+  color + icon. Create, edit, archive or delete custom categories.
+- **Payment methods** — Cash, UPI, Debit Card, Credit Card, Net Banking,
+  Bank Transfer, Other by default; add/edit/archive/delete your own.
+- **Budget** — monthly total + category-wise budgets with progress bars and
+  over-budget warnings. Remaining = Budget − Spent.
+- **Reports** — daily / weekly / monthly / yearly / custom-range reports with bar
+  chart (income vs expenses), donut chart (category split), spending-trend line
+  chart, insights (highest category, month comparison, average daily spend,
+  total savings = income − expenses).
+- **Backup & restore** — full JSON backup export/import with validation and
+  overwrite confirmation; transactions export to CSV, Excel (.xls) and PDF.
+  Preserves accounts, transactions, categories, payments, budgets and settings.
+- **Settings** — Light/Dark/System theme, date format, first day of week,
+  manage categories & payment methods, GitHub update check, clear all data,
+  app & privacy information.
+- **Navigation** — Home · Transactions · Budget · Reports · Settings, with a
+  center **+** quick-add button (expense / income / move money).
 
-## Build
+Data model: Kotlin + Jetpack Compose + Room (offline SQLite, additive migrations —
+existing installs keep their data). Package `com.akheeyy.spendwise`,
+min SDK 26, target SDK 35.
+
+## Build (GitHub Actions only)
+
+Pushes to `main` run unit tests + debug build on GitHub Actions. Tagging builds the
+signed release:
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
-```
-
-Debug builds use applicationId suffix `.debug`.
-
-## Releases & signing
-
-Push a version tag to build a signed APK + AAB and publish a GitHub Release:
-
-```bash
-git tag v0.4.0 && git push origin v0.4.0
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
 Release files are named `SpendWise-vX.Y.Z.apk` / `.aab`. Installed release builds check
-this repository's latest GitHub Release (daily, or manually via More → Check for updates),
-download the APK, verify package + version + signing certificate, then open the Android
-installer. The repository is public so update checks need no token; the signing key itself
-never leaves GitHub Secrets. Testers can equally follow releases with Obtainium.
-
-Release signing comes from GitHub Secrets in CI (`SIGNING_KEYSTORE_BASE64`,
-`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`). For local release builds set the
-same environment variables or a git-ignored `keystore.properties`.
-**Back up the keystore and passwords offline** — losing the key means existing
-installs/Play listings can never be updated again.
+this repository's latest GitHub Release (daily, or manually via
+Settings → Check for updates), download the APK, verify package + version + signing
+certificate, then open the Android installer. The repository is public so update checks
+need no token; the release signing key lives only in GitHub Secrets.
 
 Launcher and store icons are generated from `spend_wise_icon.png` (1080×1080);
 `store-icon-512.png` is the Play Store 512×512 icon.
