@@ -156,7 +156,7 @@ object UpdateManager {
         val pm = context.packageManager
         val info = archiveInfo(pm, file) ?: return "The downloaded file is not a valid app."
         if (info.packageName != context.packageName) return "That file is for a different app — update cancelled."
-        val current = pm.getPackageInfo(context.packageName, 0)
+        val current = signedPackageInfo(pm, context.packageName) ?: return "Couldn't verify this app's signature."
         if (info.longVersionCode <= current.longVersionCode) return "That version is not newer than this one."
         val newSigner = signerDigest(info) ?: return "Couldn't verify the update's signature."
         val ownSigner = signerDigest(current) ?: return "Couldn't verify this app's signature."
@@ -180,6 +180,19 @@ object UpdateManager {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
+
+    /** Installed-package info WITH signing certificates (flag is required or signingInfo stays null). */
+    private fun signedPackageInfo(pm: PackageManager, packageName: String): PackageInfo? =
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+        } catch (e: Exception) {
+            null
+        }
 
     private fun archiveInfo(pm: PackageManager, file: File): PackageInfo? =
         try {
