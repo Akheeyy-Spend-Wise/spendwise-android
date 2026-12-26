@@ -3,6 +3,8 @@
 A simple, completely offline expense tracker for ordinary people. No login, no ads,
 no cloud sync, no tracking — all data stays on the phone. Currency fixed to ₹ INR.
 
+Download & share page: <https://akheeyy-spend-wise.github.io/spendwise-android/> (source in `docs/`)
+
 - **Bank · Savings · Cash** accounts with ledger-derived balances; transfers between
   accounts are not expenses.
 - **Dashboard** — total balance, income/expenses this month, today's expenses,
