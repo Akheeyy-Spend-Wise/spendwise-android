@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="#000000">
+    <!-- body -->
+    <path android:fillColor="@android:color/black"
+        android:pathData="M11,8.4 m-6.6,0 a6.6,4.9 0 1,1 13.2,0 a6.6,4.9 0 1,1 -13.2,0" />
+    <!-- ear -->
+    <path android:fillColor="@android:color/black"
+        android:pathData="M14.2,8.6 L17.4,5.8 L16.8,9.8 Z" />
+    <!-- snout -->
+    <path android:fillColor="@android:color/black"
+        android:pathData="M18.6,12.4 m-2,0 a2,1.7 0 1,1 4,0 a2,1.7 0 1,1 -4,0" />
+    <!-- legs -->
+    <path android:fillColor="@android:color/black"
+        android:pathData="M7.8,16.8 h2.1 v3.1 h-2.1 Z M14.2,16.8 h2.1 v3.1 h-2.1 Z" />
+    <!-- tail -->
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/black"
+        android:strokeWidth="1.4"
+        android:pathData="M4.6,10.5 m-1.4,0 a1.4,1.4 0 1,1 2.8,0 a1.4,1.4 0 1,1 -2.8,0" />
+    <!-- coin slot -->
+    <path android:fillColor="@android:color/white"
+        android:pathData="M9,7.2 h4.4 v1.1 h-4.4 Z" />
+    <!-- eye -->
+    <path android:fillColor="@android:color/white"
+        android:pathData="M15.4,11 m-0.85,0 a0.85,0.85 0 1,1 1.7,0 a0.85,0.85 0 1,1 -1.7,0" />
+</vector>

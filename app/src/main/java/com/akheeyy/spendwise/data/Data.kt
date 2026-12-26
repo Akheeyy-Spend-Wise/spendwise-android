@@ -112,6 +112,8 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY name")
     fun observeAll(): Flow<List<Category>>
 
+    @Query("SELECT * FROM categories ORDER BY name") suspend fun getAll(): List<Category>
+
     @Query("SELECT COUNT(*) FROM categories") suspend fun count(): Int
     @Insert suspend fun insert(c: Category): Long
     @Delete suspend fun delete(c: Category)
