@@ -153,6 +153,7 @@ private fun SpendWiseApp(db: AppDatabase) {
     var downloadFile by remember { mutableStateOf<java.io.File?>(null) }
     var downloadLabel by remember { mutableStateOf("") }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var downloadSizeText by remember { mutableStateOf("") }
     var downloadCancelled by remember { mutableStateOf(false) }
     var installReady by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf<String?>(null) }
@@ -204,18 +205,23 @@ private fun SpendWiseApp(db: AppDatabase) {
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         val err = UpdateManager.verifyDownloadedApk(context, pair.second)
-                        downloadId = null; downloadProgress = null
+                        downloadId = null; downloadProgress = null; downloadSizeText = ""
                         if (err == null) installReady = true else updateError = err
                         break
                     }
                     DownloadManager.STATUS_FAILED -> {
-                        downloadId = null; downloadProgress = null
+                        downloadId = null; downloadProgress = null; downloadSizeText = ""
                         if (!downloadCancelled) updateError = "Download failed. Try again from More → Check for updates."
                         break
                     }
                     else -> {
                         downloadProgress = if (bytes.second > 0)
                             (bytes.first.toFloat() / bytes.second.toFloat()).coerceIn(0f, 1f) else null
+                        downloadSizeText = if (bytes.second > 0)
+                            String.format(java.util.Locale.US, "%.1f MB of %.1f MB downloaded",
+                                bytes.first / 1_000_000.0, bytes.second / 1_000_000.0)
+                        else
+                            String.format(java.util.Locale.US, "%.1f MB downloaded", bytes.first / 1_000_000.0)
                     }
                 }
                 delay(700)
@@ -871,7 +877,10 @@ private fun SpendWiseApp(db: AppDatabase) {
                     val p = downloadProgress
                     if (p != null) LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth(), color = Brand)
                     else LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
-                    Text("Please keep the app open while the update downloads.", color = Muted, fontSize = 14.sp)
+                    if (downloadSizeText.isNotBlank()) {
+                        Text(downloadSizeText, color = Muted, fontSize = 14.sp)
+                    }
+                    Text("Please keep the app open while the update downloads. GitHub servers can be slow sometimes — the file is only about 2 MB.", color = Muted, fontSize = 14.sp)
                 }
             },
             confirmButton = { },
@@ -881,6 +890,7 @@ private fun SpendWiseApp(db: AppDatabase) {
                     downloadId?.let { UpdateManager.cancelDownload(context, it) }
                     downloadId = null
                     downloadProgress = null
+                    downloadSizeText = ""
                 }) { Text("Cancel") }
             }
         )
