@@ -8,6 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,26 +53,51 @@ class MainActivity : ComponentActivity() {
                 "LIGHT" -> false
                 else -> systemDark
             }
-            MaterialTheme(
-                colorScheme = if (dark) darkColorScheme(
-                    primary = BrandBright,
-                    onPrimary = Color(0xFF00391F),
-                    background = Color(0xFF0B1510),
-                    surface = Color(0xFF16241B),
-                    onSurface = Color(0xFFE6F1E9),
-                    surfaceVariant = Color(0xFF223528),
-                    onSurfaceVariant = Color(0xFFB7C9BC),
-                    outlineVariant = Color(0xFF33473A),
-                    error = Color(0xFFFF8A80)
-                ) else lightColorScheme(
-                    primary = Brand,
-                    onPrimary = Color.White,
-                    background = ScreenBg,
-                    surface = Color.White,
-                    onSurface = Ink,
-                    error = ExpenseRed
-                )
-            ) {
+            val scheme = if (dark) darkColorScheme(
+                primary = BrandBright,
+                onPrimary = Color(0xFF00391F),
+                primaryContainer = Color(0xFF1B4332),
+                onPrimaryContainer = Color(0xFFCDEED8),
+                secondaryContainer = Color(0xFF1E2B23),
+                onSecondaryContainer = Color(0xFFD8E8DC),
+                background = Color(0xFF0B1510),
+                surface = Color(0xFF16241B),
+                onSurface = Color(0xFFE6F1E9),
+                surfaceVariant = Color(0xFF223528),
+                onSurfaceVariant = Color(0xFFA9BCAE),
+                outlineVariant = Color(0xFF33473A),
+                error = Color(0xFFFF8A80),
+                errorContainer = Color(0xFF4A1F1B),
+                onErrorContainer = Color(0xFFFFDAD6)
+            ) else lightColorScheme(
+                primary = Brand,
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFDFF3E6),
+                onPrimaryContainer = BrandDark,
+                secondaryContainer = Color(0xFFEAF4EE),
+                onSecondaryContainer = Ink,
+                background = ScreenBg,
+                surface = Color.White,
+                onSurface = Ink,
+                surfaceVariant = Color(0xFFE8EFEA),
+                onSurfaceVariant = Color(0xFF5F6F66),
+                outlineVariant = Color(0xFFC9D6CC),
+                error = ExpenseRed,
+                errorContainer = Color(0xFFFDECEA),
+                onErrorContainer = Color(0xFF7A1F16)
+            )
+            // System bars follow the active theme (icon contrast + bar colors).
+            val view = androidx.compose.ui.platform.LocalView.current
+            SideEffect {
+                val window = this@MainActivity.window
+                window.statusBarColor = scheme.background.toArgb()
+                window.navigationBarColor = scheme.surface.toArgb()
+                androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { SpendWiseApp(db) }
             }
         }
@@ -157,7 +187,7 @@ private fun SpendWiseApp(db: AppDatabase) {
     var downloadCancelled by remember { mutableStateOf(false) }
     var installReady by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf<String?>(null) }
-    val currentVersion = remember { UpdateManager.currentVersionName(context) }
+    val currentVersion = remember { UpdateManager.displayVersion(UpdateManager.currentVersionName(context)) }
 
     fun launchCheckUpdates(manual: Boolean) {
         if (checkingUpdate) return
@@ -169,20 +199,26 @@ private fun SpendWiseApp(db: AppDatabase) {
             checkingUpdate = true
             if (manual) updateStatus = "Checking GitHub…"
             try {
-                val remote = UpdateManager.fetchLatest()
+                val result = UpdateManager.fetchLatestResult()
                 updatePrefs.edit().putLong("last_check_ms", System.currentTimeMillis()).apply()
-                val cur = UpdateManager.currentVersionName(context)
-                if (remote != null && UpdateManager.isNewer(remote.versionName, cur)) {
-                    if (remote.versionName != updatePrefs.getString("dismissed_version", "")) {
-                        updateAvailable = remote
-                    } else if (manual) {
-                        updateStatus = "You're up to date (v$cur)"
+                val curRaw = UpdateManager.currentVersionName(context)
+                val cur = UpdateManager.displayVersion(curRaw)
+                when (result) {
+                    is UpdateManager.FetchResult.Found -> {
+                        val remote = result.remote
+                        val dismissed = updatePrefs.getString("dismissed_version", "")
+                        if (UpdateManager.isNewer(remote.versionName, curRaw) && (manual || remote.versionName != dismissed)) {
+                            updateAvailable = remote
+                        } else if (manual) {
+                            updateStatus = "You're up to date (v$cur)"
+                        }
                     }
-                } else if (manual) {
-                    updateStatus = "You're up to date (v$cur)"
+                    is UpdateManager.FetchResult.Error -> {
+                        if (manual) updateStatus = "Couldn't check for updates: ${result.message}"
+                    }
                 }
             } catch (e: Exception) {
-                if (manual) updateStatus = "Couldn't check — check your internet connection"
+                if (manual) updateStatus = "Couldn't check for updates — check your internet connection"
             } finally {
                 checkingUpdate = false
             }
@@ -421,7 +457,15 @@ private fun SpendWiseApp(db: AppDatabase) {
         }
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
+          AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                fadeIn(animationSpec = androidx.compose.animation.core.tween(200)) togetherWith
+                    fadeOut(animationSpec = androidx.compose.animation.core.tween(200))
+            },
+            label = "tab"
+          ) { targetTab ->
+            when (targetTab) {
                 Tab.HOME -> DashboardScreen(
                     accounts = visibleAccounts, balances = balances, txns = txns,
                     categoriesById = categoriesById, accountsById = accountsById, billsById = billsById,
@@ -559,6 +603,7 @@ private fun SpendWiseApp(db: AppDatabase) {
                     }
                 )
             }
+          }
         }
     }
 

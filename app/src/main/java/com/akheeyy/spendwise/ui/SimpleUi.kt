@@ -19,6 +19,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -140,7 +142,7 @@ private fun SimpleDialog(onDismiss: () -> Unit, content: @Composable ColumnScope
 private fun BigSaveButton(text: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(58.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Brand)
     ) { Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
@@ -169,7 +171,7 @@ private fun AccountRadioRows(accounts: List<Account>, balances: Map<Long, Long>,
             val selected = selectedId == a.id
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(if (selected) Color(0xFFE4F3EA) else Color(0xFFF5F7F5))
+                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                     .border(2.dp, if (selected) Brand else Color.Transparent, RoundedCornerShape(18.dp))
                     .clickable { onSelect(a.id) }
                     .padding(12.dp),
@@ -179,7 +181,7 @@ private fun AccountRadioRows(accounts: List<Account>, balances: Map<Long, Long>,
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(accountKindLabel(a), color = Muted, fontSize = 13.sp)
+                    Text(accountKindLabel(a), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
                 Text(DailyLimit.formatPaise(balances[a.id] ?: 0), fontWeight = FontWeight.SemiBold)
                 if (selected) {
@@ -235,7 +237,8 @@ fun PaymentMethodChips(methods: List<PaymentMethod>, selectedId: Long?, onSelect
             val selected = selectedId == m.id
             Row(
                 Modifier.height(48.dp).clip(RoundedCornerShape(16.dp))
-                    .background(if (selected) Brand else Color(0xFFEAF4EE))
+                    .background(if (selected) Brand else MaterialTheme.colorScheme.primaryContainer)
+                    .semantics { this.selected = selected }
                     .clickable { onSelect(m.id) }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +249,7 @@ fun PaymentMethodChips(methods: List<PaymentMethod>, selectedId: Long?, onSelect
                     tint = if (selected) Color.White else Color(if (m.colorHex == 0L) CategoryDefaults.FALLBACK_COLOR else m.colorHex),
                     modifier = Modifier.size(20.dp)
                 )
-                Text(m.name, color = if (selected) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(m.name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
         }
     }
@@ -265,12 +268,12 @@ fun LabelChipsRow(label: String, items: List<Pair<Long, String>>, selectedId: Lo
                 val selected = selectedId == id
                 Box(
                     Modifier.height(48.dp).clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) Brand else Color(0xFFEAF4EE))
+                        .background(if (selected) Brand else MaterialTheme.colorScheme.primaryContainer)
                         .clickable { onSelect(id) }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(name, color = if (selected) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
             }
         }
@@ -318,7 +321,7 @@ fun CategoryDialogSimple(
                         val selected = iconKey == key
                         Box(
                             Modifier.size(48.dp).clip(CircleShape)
-                                .background(if (selected) Color(color).copy(alpha = 0.18f) else Color(0xFFF1F4F2))
+                                .background(if (selected) Color(color).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant)
                                 .border(2.dp, if (selected) Brand else Color.Transparent, CircleShape)
                                 .clickable { iconKey = key },
                             contentAlignment = Alignment.Center
@@ -425,7 +428,7 @@ fun ExpenseDialogSimple(
 
     SimpleDialog(onDismiss) {
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("How much?", color = Muted, fontSize = 15.sp)
+        Text("How much?", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
         AmountField(amount, { amount = it }, autofocus = true)
 
         Text("Category", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -438,7 +441,7 @@ fun ExpenseDialogSimple(
                         if (cat == null) {
                             Column(
                                 Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(20.dp))
-                                    .background(Color(0xFFF1F4F2)).clickable { showCreate = true }
+                                    .background(MaterialTheme.colorScheme.surfaceVariant).clickable { showCreate = true }
                                     .padding(6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
@@ -450,8 +453,9 @@ fun ExpenseDialogSimple(
                             val selected = categoryId == cat.id
                             Column(
                                 Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(20.dp))
-                                    .background(if (selected) Color(0xFFE4F3EA) else Color(0xFFF7FAF8))
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                                     .border(2.dp, if (selected) Brand else Color.Transparent, RoundedCornerShape(20.dp))
+                                    .semantics { this.selected = selected }
                                     .clickable { categoryId = cat.id }
                                     .padding(6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -471,7 +475,7 @@ fun ExpenseDialogSimple(
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     cat.name, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) BrandDark else Ink, textAlign = TextAlign.Center, maxLines = 2
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, maxLines = 2
                                 )
                             }
                         }
@@ -580,11 +584,11 @@ fun AddMoneyDialogSimple(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(account.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Text(accountKindLabel(account), color = Muted, fontSize = 14.sp)
+                    Text(accountKindLabel(account), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 }
             }
         }
-        Text("How much?", color = Muted, fontSize = 15.sp)
+        Text("How much?", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
         AmountField(amount, { amount = it }, autofocus = true)
         if (accounts.isNotEmpty()) {
             Text("Credit to", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -641,7 +645,7 @@ fun TransferDialogSimple(
 
     SimpleDialog(onDismiss) {
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Transfers are not expenses.", color = Muted, fontSize = 14.sp)
+        Text("Transfers are not expenses.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         AmountField(amount, { amount = it }, autofocus = true)
         Text("From", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         AccountRadioRows(accounts, balances, fromId) { fid ->
@@ -694,10 +698,10 @@ fun AccountDialogSimple(
                     val selected = type == t
                     Box(
                         Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(18.dp))
-                            .background(if (selected) Brand else Color(0xFFEAF4EE))
+                            .background(if (selected) Brand else MaterialTheme.colorScheme.primaryContainer)
                             .clickable { type = t },
                         contentAlignment = Alignment.Center
-                    ) { Text(label, color = if (selected) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(label, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
         }
@@ -733,10 +737,10 @@ fun FixBalanceDialogSimple(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(account.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Text("Now: ${DailyLimit.formatPaise(currentBalancePaise)}", color = Muted, fontSize = 14.sp)
+                Text("Now: ${DailyLimit.formatPaise(currentBalancePaise)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
         }
-        Text("What is the correct balance?", color = Muted, fontSize = 15.sp)
+        Text("What is the correct balance?", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
         AmountField(correctTo, { correctTo = it })
         OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true,
             shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
@@ -768,7 +772,7 @@ fun AccountDetailDialog(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(account.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(accountKindLabel(account) + if (account.isHidden) " · Hidden" else "", color = Muted, fontSize = 14.sp)
+                Text(accountKindLabel(account) + if (account.isHidden) " · Hidden" else "", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
             IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
         }
@@ -779,15 +783,15 @@ fun AccountDetailDialog(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onFixBalance, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)) {
-                Text("Fix balance", color = Ink)
+                Text("Fix balance", color = MaterialTheme.colorScheme.onSurface)
             }
             OutlinedButton(onClick = onRename, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)) {
-                Text("Rename", color = Ink)
+                Text("Rename", color = MaterialTheme.colorScheme.onSurface)
             }
         }
         SwitchRow("This is savings", account.isSavings) { onToggleSavings(it) }
         TextButton(onClick = onToggleHidden, Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (account.isHidden) "Unhide account" else "Hide account", color = Muted)
+            Text(if (account.isHidden) "Unhide account" else "Hide account", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -837,12 +841,12 @@ fun TxnRowSimple(
             }
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                if (subtitle.isNotEmpty()) Text(subtitle, color = Muted, fontSize = 13.sp)
+                if (subtitle.isNotEmpty()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
             Text(amountText, color = amountColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             if (onDelete != null) {
-                IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Muted, modifier = Modifier.size(20.dp))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -878,7 +882,7 @@ fun HomeScreenSimple(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Spend Wise", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Bank · Savings · Cash", color = Muted, fontSize = 13.sp)
+                Text("Bank · Savings · Cash", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
 
@@ -909,7 +913,7 @@ fun HomeScreenSimple(
         }
 
         if (accounts.isEmpty()) {
-            Text("No accounts shown. Add a bank, savings or cash account.", color = Muted, fontSize = 15.sp)
+            Text("No accounts shown. Add a bank, savings or cash account.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 accounts.forEach { a ->
@@ -925,12 +929,12 @@ fun HomeScreenSimple(
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                                Text(accountKindLabel(a), color = Muted, fontSize = 13.sp)
+                                Text(accountKindLabel(a), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             }
                             Text(DailyLimit.formatPaise(balances[a.id] ?: 0), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Spacer(Modifier.width(10.dp))
                             Box(
-                                Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFE4F3EA)).clickable { onAddMoney(a) },
+                                Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable { onAddMoney(a) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = "Add money to ${a.name}", tint = Brand)
@@ -957,7 +961,7 @@ fun HomeScreenSimple(
             if (todayTxns.isNotEmpty()) TextButton(onClick = onSeeAll) { Text("See all", color = Brand, fontWeight = FontWeight.SemiBold) }
         }
         if (todayTxns.isEmpty()) {
-            Text("No expenses today yet. Tap Add Expense to start.", color = Muted, fontSize = 15.sp)
+            Text("No expenses today yet. Tap Add Expense to start.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 todayTxns.take(6).forEach { t ->
@@ -990,11 +994,11 @@ fun HistoryScreenSimple(
     ) {
         item {
             Text("History", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Spent this month  ${DailyLimit.formatPaise(spentThisMonth)}", color = Muted, fontSize = 15.sp)
+            Text("Spent this month  ${DailyLimit.formatPaise(spentThisMonth)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
             Spacer(Modifier.height(6.dp))
         }
         if (groups.isEmpty()) {
-            item { Text("No entries yet.", color = Muted, fontSize = 16.sp) }
+            item { Text("No entries yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp) }
         }
         groups.forEach { (date, dayTxns) ->
             val label = when (date) {
@@ -1011,7 +1015,7 @@ fun HistoryScreenSimple(
             }
         }
         item {
-            Text("Tap an entry to edit it. Transfers between your accounts are not expenses.", color = Muted, fontSize = 13.sp)
+            Text("Tap an entry to edit it. Transfers between your accounts are not expenses.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -1049,7 +1053,7 @@ fun CategoriesManageScreen(
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
             Text("Categories", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        Text("Defaults are included. Tap a category to change its name, color or icon. Archive hides it from Add Expense — history stays safe.", color = Muted, fontSize = 14.sp)
+        Text("Defaults are included. Tap a category to change its name, color or icon. Archive hides it from Add Expense — history stays safe.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
 
         OutlinedButton(onClick = { creating = true }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp)) {
             Icon(Icons.Filled.Add, contentDescription = null, tint = Brand)
@@ -1070,14 +1074,14 @@ fun CategoriesManageScreen(
                     CategoryBadge(cat, 46)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(cat.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = if (cat.isArchived) Muted else Ink)
+                        Text(cat.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = if (cat.isArchived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                         val spent = spentByCat[cat.id] ?: 0L
                         Text(
                             if (cat.isArchived) "Hidden from picker" else if (spent > 0) "${DailyLimit.formatPaise(spent)} this month" else "No spends this month",
-                            color = Muted, fontSize = 13.sp
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                         )
                     }
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit ${cat.name}", tint = Muted, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit ${cat.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -1085,7 +1089,7 @@ fun CategoriesManageScreen(
         active.forEach { catRow(it) }
 
         if (archived.isNotEmpty()) {
-            Text("Hidden categories", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            Text("Hidden categories", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             archived.forEach { catRow(it) }
         }
         Spacer(Modifier.height(12.dp))
@@ -1184,10 +1188,10 @@ fun MoreScreenSimple(
                     Text("Expense categories", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
                         "${expenseCategories.count { !it.isArchived }} active · add, edit, hide",
-                        color = Muted, fontSize = 13.sp
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                     )
                 }
-                Text("›", fontSize = 26.sp, color = Muted)
+                Text("›", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -1201,7 +1205,7 @@ fun MoreScreenSimple(
         ) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFE4F3EA)),
+                    Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Check for updates", tint = Brand, modifier = Modifier.size(24.dp))
@@ -1211,19 +1215,19 @@ fun MoreScreenSimple(
                     Text("Check for updates", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
                         updateStatus ?: "Latest version from GitHub · v$currentVersion",
-                        color = Muted, fontSize = 13.sp
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                     )
                 }
                 if (checkingUpdate) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = Brand, strokeWidth = 2.dp)
                 } else {
-                    Text("›", fontSize = 26.sp, color = Muted)
+                    Text("›", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
         Text("My accounts", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        if (accounts.isEmpty()) Text("No accounts yet.", color = Muted, fontSize = 15.sp)
+        if (accounts.isEmpty()) Text("No accounts yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             accounts.forEach { a ->
                 Card(
@@ -1238,7 +1242,7 @@ fun MoreScreenSimple(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            Text(accountKindLabel(a) + if (a.isHidden) " · Hidden" else "", color = Muted, fontSize = 13.sp)
+                            Text(accountKindLabel(a) + if (a.isHidden) " · Hidden" else "", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                         Text(DailyLimit.formatPaise(balances[a.id] ?: 0), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
@@ -1254,7 +1258,7 @@ fun MoreScreenSimple(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF4EE)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1262,7 +1266,7 @@ fun MoreScreenSimple(
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("Spend Wise", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Your money stays on this phone.\nWorks offline — no login, no ads.", color = Muted, fontSize = 14.sp)
+                    Text("Your money stays on this phone.\nWorks offline — no login, no ads.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 }
             }
         }

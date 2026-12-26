@@ -21,6 +21,25 @@ class UpdateVersionTest {
         assertFalse(UpdateManager.isNewer("0.2.9", "0.3.0"))
     }
 
+    @Test fun tagFromLocationParsing() {
+        assertEquals(
+            "v1.2.3",
+            UpdateManager.tagFromLocation("https://github.com/Akheeyy-Spend-Wise/spendwise-android/releases/tag/v1.2.3")
+        )
+        assertEquals(
+            "v2.0.0",
+            UpdateManager.tagFromLocation("https://github.com/o/r/releases/tag/v2.0.0?foo=bar")
+        )
+        assertEquals(null, UpdateManager.tagFromLocation(null))
+        assertEquals(null, UpdateManager.tagFromLocation("https://example.com/nope"))
+        assertEquals(null, UpdateManager.tagFromLocation(""))
+    }
+
+    @Test fun displayVersionStripsV() {
+        assertEquals("1.2.3", UpdateManager.displayVersion("v1.2.3"))
+        assertEquals("1.2.3", UpdateManager.displayVersion("1.2.3"))
+    }
+
     @Test fun compareSigns() {
         assertEquals(0, UpdateManager.compareVersions("v1.2.3", "1.2.3"))
         assertEquals(0, UpdateManager.compareVersions("1.2", "1.2.0"))

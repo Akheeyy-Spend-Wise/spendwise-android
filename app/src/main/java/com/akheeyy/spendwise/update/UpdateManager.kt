@@ -69,7 +69,76 @@ object UpdateManager {
 
     // ---------- GitHub check ----------
 
-    suspend fun fetchLatest(): RemoteRelease? = withContext(Dispatchers.IO) {
+    sealed interface FetchResult {
+        data class Found(val remote: RemoteRelease) : FetchResult
+        data class Error(val message: String) : FetchResult
+    }
+
+    fun displayVersion(v: String): String = v.removePrefix("v").removePrefix("V")
+
+    /** Extracts the tag from a GitHub release redirect Location header. Pure, unit-tested. */
+    fun tagFromLocation(location: String?): String? {
+        if (location.isNullOrBlank()) return null
+        val marker = "/tag/"
+        val idx = location.lastIndexOf(marker)
+        if (idx < 0) return null
+        val tag = location.substring(idx + marker.length)
+            .substringBefore('/').substringBefore('?').substringBefore('#').trim()
+        return tag.ifBlank { null }
+    }
+
+    /**
+     * Primary path avoids the unauthenticated GitHub API rate limit (60/hr/IP):
+     * GET releases/latest without following redirects gives the tag, and CI naming
+     * guarantees the asset URL. Falls back to the API if that fails.
+     */
+    suspend fun fetchLatestResult(): FetchResult = withContext(Dispatchers.IO) {
+        var lastError = "No internet connection"
+        try {
+            val viaRedirect = fetchViaRedirect()
+            if (viaRedirect != null) return@withContext FetchResult.Found(viaRedirect)
+        } catch (e: Exception) {
+            lastError = friendlyError(e, null)
+        }
+        try {
+            val viaApi = fetchViaApi()
+            if (viaApi != null) return@withContext FetchResult.Found(viaApi)
+            lastError = "GitHub is busy right now — try again in a few minutes"
+        } catch (e: Exception) {
+            lastError = friendlyError(e, null)
+        }
+        FetchResult.Error(lastError)
+    }
+
+    private fun friendlyError(e: Exception, httpCode: Int?): String = when {
+        httpCode == 403 -> "GitHub rate limit reached — try again in a few minutes"
+        httpCode != null -> "GitHub returned an error (HTTP $httpCode)"
+        e is java.net.UnknownHostException || e is java.net.SocketTimeoutException ||
+            e is java.net.ConnectException -> "No internet connection"
+        else -> "Couldn't reach GitHub — check your connection"
+    }
+
+    private fun fetchViaRedirect(): RemoteRelease? {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL("https://github.com/$OWNER/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "SpendWise-Android")
+            }
+            val code = conn.responseCode
+            if (code !in 300..399) return null
+            val tag = tagFromLocation(conn.getHeaderField("Location")) ?: return null
+            val apkName = "SpendWise-$tag.apk"
+            val url = "https://github.com/$OWNER/$REPO/releases/download/$tag/$apkName"
+            return RemoteRelease(versionName = tag, apkUrl = url, apkName = apkName, notes = "")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private suspend fun fetchViaApi(): RemoteRelease? = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
