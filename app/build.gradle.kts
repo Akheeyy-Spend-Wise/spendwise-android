@@ -19,7 +19,7 @@ fun signingValue(envName: String, propName: String): String? =
 val (appVersionName, appVersionCode) = run {
     System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }?.let { it to (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1) }
         ?: project.findProperty("versionNameOverride")?.toString()?.let { it to (project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 1) }
-        ?: ("0.1.0" to 1)
+        ?: ("0.4.0" to 4)
 }
 
 android {
@@ -67,6 +67,9 @@ android {
     buildFeatures { compose = true }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
+
+// Note: AGP 8.7 cannot rename build outputs via the variants API, so the release APK/AAB
+// are renamed to SpendWise-vX.Y.Z.* in the CI publish step (.github/workflows/build.yml).
 
 dependencies {
     implementation(libs.androidx.core.ktx)

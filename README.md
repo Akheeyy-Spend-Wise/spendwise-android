@@ -29,8 +29,14 @@ Debug builds use applicationId suffix `.debug`.
 Push a version tag to build a signed APK + AAB and publish a GitHub Release:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
+
+Release files are named `SpendWise-vX.Y.Z.apk` / `.aab`. Installed release builds check
+this repository's latest GitHub Release (daily, or manually via More → Check for updates),
+download the APK, verify package + version + signing certificate, then open the Android
+installer. The repository is public so update checks need no token; the signing key itself
+never leaves GitHub Secrets. Testers can equally follow releases with Obtainium.
 
 Release signing comes from GitHub Secrets in CI (`SIGNING_KEYSTORE_BASE64`,
 `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`). For local release builds set the

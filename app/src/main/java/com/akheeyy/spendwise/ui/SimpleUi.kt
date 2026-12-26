@@ -963,6 +963,10 @@ fun MoreScreenSimple(
     balances: Map<Long, Long>,
     expenseCategories: List<Category>,
     txns: List<Txn>,
+    currentVersion: String,
+    checkingUpdate: Boolean,
+    updateStatus: String?,
+    onCheckUpdates: () -> Unit,
     onAddAccount: () -> Unit,
     onAccountTap: (Account) -> Unit,
     onAddCategory: (name: String, colorHex: Long, iconKey: String) -> Unit,
@@ -1006,6 +1010,37 @@ fun MoreScreenSimple(
                     )
                 }
                 Text("›", fontSize = 26.sp, color = Muted)
+            }
+        }
+
+        Text("Updates", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Card(
+            Modifier.fillMaxWidth().clickable { onCheckUpdates() },
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFE4F3EA)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Check for updates", tint = Brand, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Check for updates", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(
+                        updateStatus ?: "Latest version from GitHub · v$currentVersion",
+                        color = Muted, fontSize = 13.sp
+                    )
+                }
+                if (checkingUpdate) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Brand, strokeWidth = 2.dp)
+                } else {
+                    Text("›", fontSize = 26.sp, color = Muted)
+                }
             }
         }
 

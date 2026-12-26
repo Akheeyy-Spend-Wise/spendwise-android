@@ -1,5 +1,6 @@
 package com.akheeyy.spendwise
 
+import android.app.DownloadManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import com.akheeyy.spendwise.data.*
 import com.akheeyy.spendwise.domain.DailyLimit
 import com.akheeyy.spendwise.ui.*
+import com.akheeyy.spendwise.update.UpdateManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -91,6 +94,92 @@ private fun SpendWiseApp() {
     var fixAccountId by remember { mutableStateOf<Long?>(null) }
     var genericEdit by remember { mutableStateOf<Txn?>(null) }
     var deleteTxn by remember { mutableStateOf<Txn?>(null) }
+
+    // ---------- GitHub in-app updates ----------
+    val updatePrefs = remember { context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE) }
+    var updateAvailable by remember { mutableStateOf<UpdateManager.RemoteRelease?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var downloadId by remember { mutableStateOf<Long?>(null) }
+    var downloadFile by remember { mutableStateOf<java.io.File?>(null) }
+    var downloadLabel by remember { mutableStateOf("") }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var downloadCancelled by remember { mutableStateOf(false) }
+    var installReady by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    val currentVersion = remember { UpdateManager.currentVersionName(context) }
+
+    fun launchCheckUpdates(manual: Boolean) {
+        if (checkingUpdate) return
+        if (UpdateManager.isDebugVariant(context)) {
+            if (manual) updateStatus = "Debug build — download updates from the GitHub releases page"
+            return
+        }
+        scope.launch {
+            checkingUpdate = true
+            if (manual) updateStatus = "Checking GitHub…"
+            try {
+                val remote = UpdateManager.fetchLatest()
+                updatePrefs.edit().putLong("last_check_ms", System.currentTimeMillis()).apply()
+                val cur = UpdateManager.currentVersionName(context)
+                if (remote != null && UpdateManager.isNewer(remote.versionName, cur)) {
+                    if (remote.versionName != updatePrefs.getString("dismissed_version", "")) {
+                        updateAvailable = remote
+                    } else if (manual) {
+                        updateStatus = "You're up to date (v$cur)"
+                    }
+                } else if (manual) {
+                    updateStatus = "You're up to date (v$cur)"
+                }
+            } catch (e: Exception) {
+                if (manual) updateStatus = "Couldn't check — check your internet connection"
+            } finally {
+                checkingUpdate = false
+            }
+        }
+    }
+
+    fun launchDownload(remote: UpdateManager.RemoteRelease) {
+        val pair = UpdateManager.enqueueDownload(context, remote)
+        if (pair == null) { updateError = "Couldn't start the download."; return }
+        downloadCancelled = false
+        downloadId = pair.first
+        downloadFile = pair.second
+        downloadLabel = remote.versionName.removePrefix("v")
+        downloadProgress = null
+        scope.launch {
+            while (true) {
+                if (downloadCancelled) break
+                val q = UpdateManager.queryDownload(context, pair.first) ?: break
+                val (status, bytes) = q
+                when (status) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        val err = UpdateManager.verifyDownloadedApk(context, pair.second)
+                        downloadId = null; downloadProgress = null
+                        if (err == null) installReady = true else updateError = err
+                        break
+                    }
+                    DownloadManager.STATUS_FAILED -> {
+                        downloadId = null; downloadProgress = null
+                        if (!downloadCancelled) updateError = "Download failed. Try again from More → Check for updates."
+                        break
+                    }
+                    else -> {
+                        downloadProgress = if (bytes.second > 0)
+                            (bytes.first.toFloat() / bytes.second.toFloat()).coerceIn(0f, 1f) else null
+                    }
+                }
+                delay(700)
+            }
+        }
+    }
+
+    LaunchedEffect(settings?.setupDone) {
+        if (settings?.setupDone == true) {
+            val last = updatePrefs.getLong("last_check_ms", 0)
+            if (System.currentTimeMillis() - last > 24L * 3600 * 1000) launchCheckUpdates(false)
+        }
+    }
 
     val s = settings
     if (s == null) {
@@ -187,6 +276,10 @@ private fun SpendWiseApp() {
                 Tab.MORE -> MoreScreenSimple(
                     accounts = accounts, balances = balances,
                     expenseCategories = expenseCategoriesAll, txns = txns,
+                    currentVersion = currentVersion,
+                    checkingUpdate = checkingUpdate,
+                    updateStatus = updateStatus,
+                    onCheckUpdates = { launchCheckUpdates(true) },
                     onAddAccount = { addAccountOpen = true },
                     onAccountTap = { detailAccountId = it.id },
                     onAddCategory = { name, color, icon ->
@@ -388,6 +481,91 @@ private fun SpendWiseApp() {
                 scope.launch { repo.txns.delete(t) }
                 deleteTxn = null
             }
+        )
+    }
+
+    // ---------- Update dialogs ----------
+
+    updateAvailable?.let { remote ->
+        fun dismissUpdate(save: Boolean) {
+            if (save) updatePrefs.edit().putString("dismissed_version", remote.versionName).apply()
+            updateAvailable = null
+        }
+        AlertDialog(
+            onDismissRequest = { dismissUpdate(save = true) },
+            title = { Text("New version available") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Spend Wise ${remote.versionName.removePrefix("v")}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    if (remote.notes.isNotBlank()) {
+                        Text(remote.notes.take(800), color = Muted, fontSize = 14.sp)
+                    }
+                    Text("Downloaded from GitHub and verified before installing.", color = Muted, fontSize = 13.sp)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { updateAvailable = null; launchDownload(remote) }) { Text("Update now") }
+            },
+            dismissButton = { TextButton(onClick = { dismissUpdate(save = true) }) { Text("Later") } }
+        )
+    }
+
+    if (downloadId != null) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Downloading Spend Wise v$downloadLabel") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val p = downloadProgress
+                    if (p != null) LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth(), color = Brand)
+                    else LinearProgressIndicator(Modifier.fillMaxWidth(), color = Brand)
+                    Text("Please keep the app open while the update downloads.", color = Muted, fontSize = 14.sp)
+                }
+            },
+            confirmButton = { },
+            dismissButton = {
+                TextButton(onClick = {
+                    downloadCancelled = true
+                    downloadId?.let { UpdateManager.cancelDownload(context, it) }
+                    downloadId = null
+                    downloadProgress = null
+                }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (installReady) {
+        downloadFile?.let { file ->
+            AlertDialog(
+                onDismissRequest = { installReady = false },
+                title = { Text("Ready to install") },
+                text = { Text("Spend Wise v$downloadLabel was downloaded and verified. Your accounts and history will be kept.") },
+                confirmButton = {
+                    Button(onClick = {
+                        if (!UpdateManager.canRequestInstalls(context)) {
+                            context.startActivity(UpdateManager.installPermissionIntent(context))
+                            updateStatus = "Allow installs for Spend Wise, then tap Install again"
+                        } else {
+                            try {
+                                context.startActivity(UpdateManager.installIntent(context, file))
+                                installReady = false
+                            } catch (e: Exception) {
+                                updateError = "Couldn't open the installer. Try again, or download from the GitHub releases page."
+                            }
+                        }
+                    }) { Text("Install") }
+                },
+                dismissButton = { TextButton(onClick = { installReady = false }) { Text("Later") } }
+            )
+        }
+    }
+
+    updateError?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { updateError = null },
+            title = { Text("Update problem") },
+            text = { Text(msg) },
+            confirmButton = { Button(onClick = { updateError = null }) { Text("OK") } }
         )
     }
 }
