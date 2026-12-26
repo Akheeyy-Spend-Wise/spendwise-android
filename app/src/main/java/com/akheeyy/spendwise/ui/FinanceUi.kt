@@ -1504,6 +1504,8 @@ fun SettingsScreen(
             border = BorderStroke(1.dp, ExpenseRed)
         ) { Text("Clear all data", color = ExpenseRed, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
         Text("Deletes every account, transaction, category and budget on this phone, then starts fresh.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("With love for Sindu", Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
     }
 

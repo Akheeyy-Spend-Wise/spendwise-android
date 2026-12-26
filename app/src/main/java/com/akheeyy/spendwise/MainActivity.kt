@@ -279,7 +279,7 @@ private fun SpendWiseApp(db: AppDatabase) {
     LaunchedEffect(settings?.setupDone) {
         if (settings?.setupDone == true) {
             val last = updatePrefs.getLong("last_check_ms", 0)
-            if (System.currentTimeMillis() - last > 24L * 3600 * 1000) launchCheckUpdates(false)
+            if (System.currentTimeMillis() - last > 3600L * 1000) launchCheckUpdates(false)
         }
     }
 

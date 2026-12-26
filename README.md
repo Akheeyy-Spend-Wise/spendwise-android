@@ -49,7 +49,7 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 Release files are named `SpendWise-vX.Y.Z.apk` / `.aab`. Installed release builds check
-this repository's latest GitHub Release (daily, or manually via
+this repository's latest GitHub Release (hourly on app open, or manually via
 Settings → Check for updates), download the APK, verify package + version + signing
 certificate, then open the Android installer. The repository is public so update checks
 need no token; the release signing key lives only in GitHub Secrets.
