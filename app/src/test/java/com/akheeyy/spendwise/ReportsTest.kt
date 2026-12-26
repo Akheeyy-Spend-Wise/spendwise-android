@@ -36,7 +36,7 @@ class ReportsTest {
         assertEquals(LocalDate.of(2026, 1, 1), r.start)
         assertEquals(LocalDate.of(2026, 12, 31), r.endInclusive)
         assertEquals(LocalDate.of(2027, 6, 15), Reports.shift(ReportPeriod.YEAR, LocalDate.of(2026, 6, 15), 1))
-        assertEquals(LocalDate.of(2026, 1, 31), Reports.shift(ReportPeriod.MONTH, LocalDate.of(2026, 2, 28), -1))
+        assertEquals(LocalDate.of(2026, 1, 28), Reports.shift(ReportPeriod.MONTH, LocalDate.of(2026, 2, 28), -1))
     }
 
     @Test fun incomeExpenseSumsRespectRangeAndType() {
