@@ -1361,6 +1361,7 @@ fun SettingsScreen(
                     InfoRow("Package", "com.akheeyy.spendwise")
                     InfoRow("Currency", "Indian Rupee (₹ INR)")
                     InfoRow("Storage", "On this device only")
+                    InfoRow("Made by", "Akheeyyy")
                 }
             }
             return
